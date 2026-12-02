@@ -30,3 +30,16 @@ streamlit run app.py
 ```
 
 Set up Google Cloud OAuth for Gmail and Google Sheets, then place the downloaded credentials in `credentials.json` (do not commit it).
+
+## Streamlit Community Cloud
+
+1. Push this repository to GitHub and open Streamlit Community Cloud.
+2. Select `app.py` as the main file.
+3. Add these values under **App settings > Secrets**:
+
+```toml
+GOOGLE_SHEET_NAME = "Marathon Myanmar CV Database"
+GOOGLE_SERVICE_ACCOUNT_JSON = """{"type":"service_account","project_id":"..."}"""
+```
+
+The service-account JSON must be pasted as a TOML multiline string. Share the configured Google Sheet with the service account's `client_email` address and grant it Editor access.

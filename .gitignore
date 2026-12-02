@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# HR recruitment credentials and CV downloads
+credentials.json
+token.json
+service_account.json
+.env
+*.pdf
+*.docx
+downloads/

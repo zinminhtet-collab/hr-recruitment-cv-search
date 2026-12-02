@@ -1,5 +1,6 @@
 import os
 import re
+import json
 from google.oauth2.service_account import Credentials
 import gspread
 
@@ -14,9 +15,32 @@ HEADERS = [
 
 
 def get_sheet():
-    credentials_file = os.getenv("GOOGLE_SERVICE_ACCOUNT_FILE", "service_account.json")
-    sheet_name = os.getenv("GOOGLE_SHEET_NAME", "Marathon Myanmar CV Database")
-    credentials = Credentials.from_service_account_file(credentials_file, scopes=SCOPES)
+    try:
+        import streamlit as st
+        secrets = st.secrets
+    except Exception:
+        secrets = {}
+
+    credentials_file = os.getenv(
+        "GOOGLE_SERVICE_ACCOUNT_FILE",
+        secrets.get("GOOGLE_SERVICE_ACCOUNT_FILE", "service_account.json"),
+    )
+    sheet_name = os.getenv(
+        "GOOGLE_SHEET_NAME",
+        secrets.get("GOOGLE_SHEET_NAME", "Marathon Myanmar CV Database"),
+    )
+    credentials_json = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
+    if credentials_json is None:
+        credentials_json = secrets.get("GOOGLE_SERVICE_ACCOUNT_JSON")
+    if credentials_json:
+        if not isinstance(credentials_json, dict):
+            credentials_json = json.loads(credentials_json)
+        credentials = Credentials.from_service_account_info(
+            credentials_json,
+            scopes=SCOPES,
+        )
+    else:
+        credentials = Credentials.from_service_account_file(credentials_file, scopes=SCOPES)
     client = gspread.authorize(credentials)
     return client.open(sheet_name).sheet1
 
@@ -28,12 +52,16 @@ def normalize(value):
 def ensure_headers(sheet):
     if not sheet.row_values(1):
         sheet.append_row(HEADERS)
-    else:
-        headers = sheet.row_values(1)
-        for header in HEADERS:
-            if header not in headers:
-                sheet.add_cols(1)
-                sheet.update_cell(1, len(headers) + 1, header)
+        return
+
+    headers = sheet.row_values(1)
+    missing = [header for header in HEADERS if header not in headers]
+    if missing:
+        sheet.add_cols(len(missing))
+        for header in missing:
+            column = len(headers) + 1
+            sheet.update_cell(1, column, header)
+            headers.append(header)
 
 
 def save_candidate(candidate):
