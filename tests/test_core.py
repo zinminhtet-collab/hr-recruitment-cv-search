@@ -1,6 +1,49 @@
 from candidate_matching import calculate_match
 from cv_email_fetcher import walk_parts
 from cv_search_engine import search_candidates
+from candidate_database import HEADERS, save_candidate
+
+
+class FakeSheet:
+    def __init__(self):
+        self.rows = []
+        self.appended = None
+        self.updated = []
+
+    def row_values(self, row):
+        return HEADERS if row == 1 else []
+
+    def get_all_records(self):
+        return []
+
+    def append_row(self, row):
+        self.appended = row
+        self.rows.append(row)
+
+    def update_cell(self, row, column, value):
+        self.updated.append((row, column, value))
+
+
+def test_save_candidate_appends_one_value_per_header(monkeypatch):
+    sheet = FakeSheet()
+    monkeypatch.setattr("candidate_database.get_sheet", lambda: sheet)
+
+    candidate_id, duplicate = save_candidate({
+        "name": "Aung",
+        "email": "aung@example.com",
+        "phone": "+95 123456",
+        "education": "University",
+        "experience": "5 years",
+        "skills": "Python",
+        "status": "NEW",
+        "source_message_id": "message-1",
+        "cv_path": "downloads/cv.pdf",
+        "created_at": "2026-12-03T00:00:00Z",
+    })
+
+    assert duplicate is False
+    assert candidate_id == "CAND-00001"
+    assert len(sheet.appended) == len(HEADERS)
 
 
 def test_calculate_match_counts_required_and_preferred_skills():

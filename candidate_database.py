@@ -79,8 +79,19 @@ def save_candidate(candidate):
             return normalize(record.get("candidate_id", "")), True
 
     candidate_id = f"CAND-{len(records) + 1:05d}"
-    row = [candidate_id]
-    row.extend(candidate.get(field, "") for field in HEADERS[1:-3])
-    row.extend([candidate.get("status", "NEW"), candidate.get("source_message_id", ""), candidate.get("cv_path", ""), candidate.get("created_at", ""), ""])
+    row = [
+        candidate_id,
+        candidate.get("name", ""),
+        candidate.get("email", ""),
+        candidate.get("phone", ""),
+        candidate.get("education", ""),
+        candidate.get("experience", ""),
+        candidate.get("skills", ""),
+        candidate.get("status", "NEW"),
+        candidate.get("source_message_id", ""),
+        candidate.get("cv_path", ""),
+        candidate.get("created_at", ""),
+        "",
+    ]
     sheet.append_row(row)
     return candidate_id, False

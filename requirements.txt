@@ -6,3 +6,4 @@ gspread
 pdfplumber
 python-docx
 pandas
+pytest
