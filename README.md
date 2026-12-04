@@ -20,6 +20,7 @@ An internal CV search and review app for Marathon Myanmar.
 - Do not commit CV files or Gmail credentials.
 - The app searches candidate metadata; it does not fetch Gmail or read the local CV folder.
 - The local importer stores extracted candidate metadata and the CV's local path in the private Google Sheet; it does not upload the CV file itself.
+- HR can manually record candidate details and a source profile/CV link after confirming the candidate gave permission for recruitment use. The app records who confirmed permission and when, and does not fetch, scrape, or copy content from social or job platforms.
 
 ## Setup
 
@@ -69,4 +70,4 @@ After confirming the preview and configuring the private Google Sheet/service-ac
 python import_local_cvs.py "C:\path\to\Marathon Myanmar\CV" --ai
 ```
 
-The AI-assisted importer sends extracted CV text only to Ollama at `127.0.0.1` on this computer, skips files with no extractable text, and reports unsupported file types. AI-filled fields are marked in the review note and must be checked against the original CV. No Gmail or social-media sources are used. Image and ZIP files are not parsed.
+The AI-assisted importer sends extracted CV text only to Ollama at `127.0.0.1` on this computer, skips files with no extractable text, and reports unsupported file types. AI-filled fields are marked in the review note and must be checked against the original CV. No Gmail or social-media content is fetched. Image and ZIP files are not parsed.

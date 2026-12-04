@@ -1,11 +1,13 @@
 import logging
+from datetime import datetime, timezone
+from urllib.parse import urlparse
 
 import gspread
 import streamlit as st
 from google.auth.exceptions import GoogleAuthError
 
 from access_control import is_authorized_user
-from candidate_database import ensure_headers, get_sheet
+from candidate_database import ensure_headers, get_sheet, save_candidate
 from cv_search_engine import search_candidates
 
 st.set_page_config(page_title="HR CV Review", layout="wide")
@@ -39,6 +41,65 @@ if not is_authorized_user(user_email, st.user.get("email_verified")):
 with st.sidebar:
     st.caption("Signed in with an authorized company account.")
     st.button("Sign out", on_click=st.logout)
+
+st.caption(
+    "External profiles are not fetched or scraped. Add a candidate only when you have "
+    "their permission to use the information for recruitment."
+)
+
+with st.expander("Add candidate from a shared CV or profile", expanded=False):
+    with st.form("candidate-intake"):
+        source_platform = st.selectbox(
+            "Source platform",
+            ["LinkedIn", "GitHub", "Facebook", "Viber", "Telegram", "TikTok",
+             "JobNet", "JobSpace", "JobFind", "Other"],
+        )
+        source_url = st.text_input("CV or profile link (HTTPS)")
+        candidate_name = st.text_input("Candidate name *")
+        candidate_email = st.text_input("Email")
+        candidate_phone = st.text_input("Phone")
+        candidate_education = st.text_area("Education")
+        candidate_experience = st.text_area("Experience")
+        candidate_skills = st.text_area("Skills")
+        consent_confirmed = st.checkbox(
+            "I confirm the candidate gave permission for this information to be used for recruitment. *"
+        )
+        submitted = st.form_submit_button("Save candidate for HR review")
+
+    if submitted:
+        parsed_url = urlparse(source_url.strip())
+        if not candidate_name.strip():
+            st.error("Enter the candidate's name.")
+        elif parsed_url.scheme != "https" or not parsed_url.netloc:
+            st.error("Enter a valid HTTPS profile or CV link.")
+        elif not consent_confirmed:
+            st.error("Confirm the candidate's permission before saving their information.")
+        else:
+            candidate = {
+                "name": candidate_name.strip(),
+                "email": candidate_email.strip(),
+                "phone": candidate_phone.strip(),
+                "education": candidate_education.strip(),
+                "experience": candidate_experience.strip(),
+                "skills": candidate_skills.strip(),
+                "status": "REVIEW_REQUIRED",
+                "source_platform": source_platform,
+                "source_url": source_url.strip(),
+                "consent_confirmed_at": datetime.now(timezone.utc).isoformat(),
+                "consent_confirmed_by": user_email,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+                "review_note": "Entered manually from a shared source; verify details with the candidate.",
+            }
+            try:
+                candidate_id, duplicate = save_candidate(candidate)
+            except (GoogleAuthError, KeyError, TypeError, ValueError, gspread.exceptions.GSpreadException):
+                logger.exception("Unable to save manually entered candidate")
+                st.error("Unable to save candidate details. Check the private Google Sheet settings.")
+            else:
+                if duplicate:
+                    st.success(f"Existing candidate {candidate_id} updated with the source and permission record.")
+                else:
+                    st.success(f"Candidate {candidate_id} saved for HR review.")
 
 try:
     sheet = get_sheet()
@@ -108,6 +169,15 @@ for record in results.to_dict("records"):
         st.write("Education:", record.get("education", ""))
         st.write("Experience:", record.get("experience", ""))
         st.write("Skills:", record.get("skills", ""))
+        source_url = str(record.get("source_url", "")).strip()
+        if source_url.startswith("https://"):
+            st.write("Source platform:", record.get("source_platform", ""))
+            st.link_button("Open source profile", source_url)
+        if record.get("consent_confirmed_at"):
+            st.caption(
+                "Recruitment permission recorded on "
+                f"{record.get('consent_confirmed_at')} by {record.get('consent_confirmed_by', '')}."
+            )
         cv_path = str(record.get("cv_path", "")).replace("\\", "/")
         if cv_path:
             st.write("CV file:", cv_path.rsplit("/", 1)[-1])

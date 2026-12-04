@@ -10,7 +10,8 @@ SCOPES = [
 
 HEADERS = [
     "candidate_id", "name", "email", "phone", "education", "experience",
-    "skills", "status", "source_message_id", "cv_path", "created_at", "review_note"
+    "skills", "status", "source_message_id", "cv_path", "created_at", "review_note",
+    "source_platform", "source_url", "consent_confirmed_at", "consent_confirmed_by",
 ]
 
 
@@ -80,7 +81,12 @@ def save_candidate(candidate):
         duplicate = bool(email_key and email_key == normalize(record.get("email", "")))
         duplicate = duplicate or bool(phone_key and phone_key == normalize(record.get("phone", "")))
         if duplicate:
-            sheet.update_cell(index, HEADERS.index("cv_path") + 1, candidate.get("cv_path", ""))
+            for field in (
+                "cv_path", "source_platform", "source_url",
+                "consent_confirmed_at", "consent_confirmed_by",
+            ):
+                if candidate.get(field):
+                    sheet.update_cell(index, HEADERS.index(field) + 1, candidate[field])
             return normalize(record.get("candidate_id", "")), True
 
     candidate_id = f"CAND-{len(records) + 1:05d}"
@@ -97,6 +103,10 @@ def save_candidate(candidate):
         candidate.get("cv_path", ""),
         candidate.get("created_at", ""),
         candidate.get("review_note", ""),
+        candidate.get("source_platform", ""),
+        candidate.get("source_url", ""),
+        candidate.get("consent_confirmed_at", ""),
+        candidate.get("consent_confirmed_by", ""),
     ]
     sheet.append_row(row)
     return candidate_id, False
