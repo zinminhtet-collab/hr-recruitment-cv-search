@@ -1,6 +1,6 @@
 import logging
 from datetime import datetime, timezone
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import gspread
 import streamlit as st
@@ -97,7 +97,11 @@ with st.expander("LinkedIn sourcing agent — build a Recruiter search", expande
                 "This assistant creates a search query only. Review profiles in LinkedIn and "
                 "record candidates here only when you have permission for recruitment use."
             )
-            st.link_button("Open LinkedIn", "https://www.linkedin.com/")
+            linkedin_people_search = (
+                "https://www.linkedin.com/search/results/people/?keywords="
+                + quote(linkedin_search["query"])
+            )
+            st.link_button("Open this search in LinkedIn", linkedin_people_search)
 
 with st.expander("Add candidate from a shared CV or profile", expanded=False):
     with st.form("candidate-intake"):
