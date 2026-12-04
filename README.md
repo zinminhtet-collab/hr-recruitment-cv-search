@@ -44,13 +44,14 @@ client_id = "<Google-OIDC-client-id>"
 client_secret = "<Google-OIDC-client-secret>"
 server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
 
+GOOGLE_SHEET_ID = "<Google Sheet ID from the spreadsheet URL>"
 GOOGLE_SHEET_NAME = "Marathon Myanmar CV Database"
 GOOGLE_SERVICE_ACCOUNT_JSON = """{"type":"service_account","project_id":"..."}"""
 ```
 
 Add the exact redirect URI above to the Google OIDC client. The app checks the verified email domain after Google sign-in; the Google sign-in alone does not grant access to candidate data.
 
-Share the private Google Sheet with the service account's `client_email` address and grant it Editor access so review decisions can be saved. Do not paste credentials into chat or commit them.
+Set `GOOGLE_SHEET_ID` to the ID between `/d/` and `/edit` in the sheet URL. This avoids requiring Drive API access just to find the sheet by name. Share the private Google Sheet with the service account's `client_email` address and grant it Editor access so review decisions can be saved. Do not paste credentials into chat or commit them.
 
 The local CV parser currently supports PDF and DOCX files only. The app does not import files automatically; image and ZIP files require a separate supported import step.
 

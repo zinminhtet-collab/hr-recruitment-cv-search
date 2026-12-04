@@ -29,6 +29,9 @@ def get_sheet():
         "GOOGLE_SHEET_NAME",
         secrets.get("GOOGLE_SHEET_NAME", "Marathon Myanmar CV Database"),
     )
+    sheet_id = os.getenv("GOOGLE_SHEET_ID")
+    if sheet_id is None:
+        sheet_id = secrets.get("GOOGLE_SHEET_ID")
     credentials_json = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON")
     if credentials_json is None:
         credentials_json = secrets.get("GOOGLE_SERVICE_ACCOUNT_JSON")
@@ -42,6 +45,8 @@ def get_sheet():
     else:
         credentials = Credentials.from_service_account_file(credentials_file, scopes=SCOPES)
     client = gspread.authorize(credentials)
+    if sheet_id:
+        return client.open_by_key(sheet_id).sheet1
     return client.open(sheet_name).sheet1
 
 
