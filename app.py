@@ -9,6 +9,7 @@ from google.auth.exceptions import GoogleAuthError
 from access_control import is_authorized_user
 from candidate_database import ensure_headers, get_sheet, save_candidate
 from cv_search_engine import search_candidates
+from linkedin_sourcing_agent import build_linkedin_query
 
 st.set_page_config(page_title="HR CV Review", layout="wide")
 st.title("Marathon Myanmar — CV Search")
@@ -46,6 +47,57 @@ st.caption(
     "External profiles are not fetched or scraped. Add a candidate only when you have "
     "their permission to use the information for recruitment."
 )
+
+with st.expander("LinkedIn sourcing agent — build a Recruiter search", expanded=False):
+    with st.form("linkedin-sourcing-agent"):
+        linkedin_titles = st.text_input(
+            "Job title(s) *",
+            placeholder="Accountant, Finance Officer",
+            help="Separate titles with commas.",
+        )
+        linkedin_location = st.text_input("Location filter", placeholder="Yangon, Myanmar")
+        linkedin_required = st.text_input(
+            "Must-have skills",
+            placeholder="Excel, budgeting",
+            help="Candidates should match every term. Separate with commas.",
+        )
+        linkedin_preferred = st.text_input(
+            "Nice-to-have skills",
+            placeholder="QuickBooks, ERP",
+            help="Keep these as optional filters to try after reviewing the first results.",
+        )
+        linkedin_exclude = st.text_input(
+            "Exclude terms",
+            placeholder="Intern, trainee",
+            help="Candidates matching these terms are excluded.",
+        )
+        build_query = st.form_submit_button("Build LinkedIn query")
+
+    if build_query:
+        try:
+            linkedin_search = build_linkedin_query(
+                linkedin_titles,
+                linkedin_required,
+                linkedin_preferred,
+                linkedin_exclude,
+            )
+        except ValueError as exc:
+            st.error(str(exc))
+        else:
+            st.write("Copy this query into LinkedIn Recruiter’s Keywords search:")
+            st.code(linkedin_search["query"])
+            if linkedin_location.strip():
+                st.write(f"Set the Location filter to: **{linkedin_location.strip()}**")
+            if linkedin_search["preferred_skills"]:
+                st.write(
+                    "Optional skills to try as additional LinkedIn filters: "
+                    + ", ".join(linkedin_search["preferred_skills"])
+                )
+            st.caption(
+                "This assistant creates a search query only. Review profiles in LinkedIn and "
+                "record candidates here only when you have permission for recruitment use."
+            )
+            st.link_button("Open LinkedIn", "https://www.linkedin.com/")
 
 with st.expander("Add candidate from a shared CV or profile", expanded=False):
     with st.form("candidate-intake"):

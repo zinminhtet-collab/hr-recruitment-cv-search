@@ -21,6 +21,7 @@ An internal CV search and review app for Marathon Myanmar.
 - The app searches candidate metadata; it does not fetch Gmail or read the local CV folder.
 - The local importer stores extracted candidate metadata and the CV's local path in the private Google Sheet; it does not upload the CV file itself.
 - HR can manually record candidate details and a source profile/CV link after confirming the candidate gave permission for recruitment use. The app records who confirmed permission and when, and does not fetch, scrape, or copy content from social or job platforms.
+- The LinkedIn sourcing assistant builds Boolean keyword queries and location/filter suggestions for a recruiter to use in LinkedIn. It does not log in to LinkedIn, read profiles, or import candidate data.
 
 ## Setup
 
