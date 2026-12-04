@@ -91,7 +91,7 @@ def save_candidate(candidate):
         candidate.get("source_message_id", ""),
         candidate.get("cv_path", ""),
         candidate.get("created_at", ""),
-        "",
+        candidate.get("review_note", ""),
     ]
     sheet.append_row(row)
     return candidate_id, False

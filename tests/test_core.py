@@ -39,11 +39,13 @@ def test_save_candidate_appends_one_value_per_header(monkeypatch):
         "source_message_id": "message-1",
         "cv_path": "downloads/cv.pdf",
         "created_at": "2026-12-03T00:00:00Z",
+        "review_note": "Check extracted details against the CV.",
     })
 
     assert duplicate is False
     assert candidate_id == "CAND-00001"
     assert len(sheet.appended) == len(HEADERS)
+    assert sheet.appended[HEADERS.index("review_note")] == "Check extracted details against the CV."
 
 
 def test_calculate_match_counts_required_and_preferred_skills():
@@ -66,6 +68,14 @@ def test_search_candidates_scores_name_and_skills():
     result = search_candidates(records, "Python")
 
     assert len(result) == 1
+    assert result.iloc[0]["keyword_score"] == 1
+
+
+def test_search_candidates_matches_cv_filename():
+    records = [{"name": "Aung", "cv_path": "C:/CV/finance-manager.pdf"}]
+
+    result = search_candidates(records, "finance-manager")
+
     assert result.iloc[0]["keyword_score"] == 1
 
 

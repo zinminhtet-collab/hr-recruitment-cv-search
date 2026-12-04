@@ -1,23 +1,25 @@
-# HR Recruitment CV Search Automation
+# HR Recruitment CV Search
 
-A privacy-conscious CV collection and candidate matching system for Marathon Myanmar.
+An internal CV search and review app for Marathon Myanmar.
 
 ## Modules
 
-- `cv_email_fetcher` — Gmail API integration and CV attachment download
-- `cv_parser` — PDF/DOCX text extraction and candidate field parsing
-- `candidate_database` — Google Sheets-backed candidate storage and deduplication
+- `candidate_database` — Google Sheets-backed candidate storage and review updates
 - `cv_search_engine` — ranked keyword and skill search
 - `candidate_matching` — job requirement matching
-- `hr_review_dashboard` — Streamlit review interface
+- `cv_parser` — PDF/DOCX text extraction
+- `import_local_cvs.py` — imports metadata from local PDF/DOCX CV files
 
 ## Security and privacy
 
-- Keep the repository and Google Sheet private.
+- Sign-in is required before the app reads the candidate sheet.
+- Only verified `@marathonmyanmar.com` Google accounts are authorized. This permits all accounts in that domain, as requested.
+- Keep the Google Sheet private and share it only with the app's Google service account.
 - Never send candidate emails or messages without HR approval.
-- Store OAuth credentials as environment variables or a secret manager.
+- Store OIDC and service-account credentials in Streamlit secrets, never in the repository.
 - Do not commit CV files or Gmail credentials.
-- Record HR decisions and timestamps.
+- The app searches candidate metadata; it does not fetch Gmail or read the local CV folder.
+- The local importer stores extracted candidate metadata and the CV's local path in the private Google Sheet; it does not upload the CV file itself.
 
 ## Setup
 
@@ -25,21 +27,45 @@ A privacy-conscious CV collection and candidate matching system for Marathon Mya
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
 streamlit run app.py
 ```
 
-Set up Google Cloud OAuth for Gmail and Google Sheets, then place the downloaded credentials in `credentials.json` (do not commit it).
+For local development, create `.streamlit/secrets.toml` with the Google OIDC and Google Sheets service-account settings below. Use `http://localhost:8501/oauth2callback` as the local `redirect_uri` and register it with the Google OIDC client. Keep this file private.
 
 ## Streamlit Community Cloud
 
-1. Push this repository to GitHub and open Streamlit Community Cloud.
-2. Select `app.py` as the main file.
-3. Add these values under **App settings > Secrets**:
+In **App settings > Secrets**, configure:
 
 ```toml
+[auth]
+redirect_uri = "https://hr-recruitment-cv-search-4hnxvqrellkzxfhtzfdmfy.streamlit.app/oauth2callback"
+cookie_secret = "<generate-a-long-random-secret>"
+client_id = "<Google-OIDC-client-id>"
+client_secret = "<Google-OIDC-client-secret>"
+server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
+
 GOOGLE_SHEET_NAME = "Marathon Myanmar CV Database"
 GOOGLE_SERVICE_ACCOUNT_JSON = """{"type":"service_account","project_id":"..."}"""
 ```
 
-The service-account JSON must be pasted as a TOML multiline string. Share the configured Google Sheet with the service account's `client_email` address and grant it Editor access.
+Add the exact redirect URI above to the Google OIDC client. The app checks the verified email domain after Google sign-in; the Google sign-in alone does not grant access to candidate data.
+
+Share the private Google Sheet with the service account's `client_email` address and grant it Editor access so review decisions can be saved. Do not paste credentials into chat or commit them.
+
+The local CV parser currently supports PDF and DOCX files only. The app does not import files automatically; image and ZIP files require a separate supported import step.
+
+Optional AI-assisted extraction runs against the local Ollama service only. It fills fields that the text parser could not identify and sets those records to `REVIEW_REQUIRED` for HR verification; it does not rank candidates or make hiring decisions.
+
+Preview local CVs without writing any records to Google Sheets:
+
+```bash
+python import_local_cvs.py "C:\path\to\Marathon Myanmar\CV" --ai --dry-run
+```
+
+After confirming the preview and configuring the private Google Sheet/service-account access, import supported files:
+
+```bash
+python import_local_cvs.py "C:\path\to\Marathon Myanmar\CV" --ai
+```
+
+The AI-assisted importer sends extracted CV text only to Ollama at `127.0.0.1` on this computer, skips files with no extractable text, and reports unsupported file types. AI-filled fields are marked in the review note and must be checked against the original CV. No Gmail or social-media sources are used. Image and ZIP files are not parsed.
