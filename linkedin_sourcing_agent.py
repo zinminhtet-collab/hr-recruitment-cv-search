@@ -16,7 +16,13 @@ def _quote(term):
     return f'"{term}"'
 
 
-def build_linkedin_query(titles, required_skills="", preferred_skills="", exclude_terms=""):
+def build_linkedin_query(
+    titles,
+    required_skills="",
+    preferred_skills="",
+    exclude_terms="",
+    public_open_to_work=False,
+):
     """Build a Boolean keyword query and return it with normalized filter terms."""
     title_terms = _terms(titles)
     if not title_terms:
@@ -25,6 +31,10 @@ def build_linkedin_query(titles, required_skills="", preferred_skills="", exclud
     required = _terms(required_skills)
     preferred = _terms(preferred_skills)
     excluded = _terms(exclude_terms)
+    if public_open_to_work and "#OpenToWork".casefold() not in {
+        term.casefold() for term in required
+    }:
+        required.append("#OpenToWork")
 
     parts = ["(" + " OR ".join(map(_quote, title_terms)) + ")"]
     if required:

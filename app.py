@@ -71,6 +71,11 @@ with st.expander("LinkedIn sourcing agent — build a Recruiter search", expande
             placeholder="Intern, trainee",
             help="Candidates matching these terms are excluded.",
         )
+        public_open_to_work = st.checkbox(
+            "Profile မှာ #OpenToWork ကို အများမြင်အောင်ရေးထားသူတွေကို ထည့်ရှာရန်",
+            value=True,
+            help="Profile ပေါ်က public hashtag ကိုသာ ရှာပါတယ်။ Recruiter-only signal ကို မဖတ်ပါဘူး။",
+        )
         build_query = st.form_submit_button("Build LinkedIn query")
 
     if build_query:
@@ -80,11 +85,12 @@ with st.expander("LinkedIn sourcing agent — build a Recruiter search", expande
                 linkedin_required,
                 linkedin_preferred,
                 linkedin_exclude,
+                public_open_to_work,
             )
         except ValueError as exc:
             st.error(str(exc))
         else:
-            st.write("Copy this query into LinkedIn Recruiter’s Keywords search:")
+            st.write("LinkedIn မှာ ရှာဖွေရန် စာသား:")
             st.code(linkedin_search["query"])
             if linkedin_location.strip():
                 st.write(f"Set the Location filter to: **{linkedin_location.strip()}**")
@@ -94,8 +100,9 @@ with st.expander("LinkedIn sourcing agent — build a Recruiter search", expande
                     + ", ".join(linkedin_search["preferred_skills"])
                 )
             st.caption(
-                "This assistant creates a search query only. Review profiles in LinkedIn and "
-                "record candidates here only when you have permission for recruitment use."
+                "#OpenToWork нь profile дээр олон нийтэд бичထားမှ л таарна. Энэ хайлт нь LinkedIn-ийн "
+                "private Open to Work signal-ийг ашиглахгүй. Profile/CV автоматаар импортлохгүй; "
+                "зөвшөөрөлтэй мэдээллийг л app-д бүртгэнэ."
             )
             linkedin_people_search = (
                 "https://www.linkedin.com/search/results/people/?keywords="
