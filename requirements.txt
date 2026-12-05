@@ -5,6 +5,7 @@ google-auth-oauthlib
 gspread
 pdfplumber
 python-docx
+striprtf
 pandas
 openpyxl
 pytest

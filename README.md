@@ -29,11 +29,18 @@ You can set `MARATHON_MYANMAR_ROOT` in PowerShell before running the script to s
 
 - Shows current vacancy posts, position counts, and the existing QR codes embedded in the latest all-position JD/JR master.
 - Lists all position JD/JR files and the current vacancy and consolidated master documents for download.
-- Reads PDF and DOCX CV text, and lists JPG/PNG CVs using their filename or a manually checked name. Images are not OCR-processed.
+- Reads PDF, DOCX, and RTF CV text, and lists JPG/PNG CVs using their filename or a manually checked name. Images are not OCR-processed.
 - Matches candidate names against the `Employment Master` sheet, ignores common Myanmar honorifics, uses role context to flag duplicate-name records for review, and includes files in both `CV` and `CV_Received`.
 - Reads only employee ID, English/Myanmar name, status, designation, department, location, joined date, and exit date from the master workbook.
 - Watches the CV folders, Employee Master, vacancy/QR master, and JD/JR folder every 20 seconds while the app is open; a changed source triggers a full dashboard refresh.
 - Adds a public CV/intake tab with Position and Location filters from Recruitment/data.csv and tracking CV.xlsx. It shows links, source, date, review status, and contact status without scraping social platforms.
+- Adds a Sourcing sources tab driven by `sourcing_sources.json`, so HR can open job groups and pages (for example a LinkedIn group) and see how many CVs each position folder already holds.
 - Keeps CV and employee data on this computer. The app does not upload or persist parsed candidate records.
+
+## Sourcing sources
+
+`Sourcing sources` in the dashboard is driven by `sourcing_sources.json` in this folder. Each entry needs a `name` and `url`; `platform`, `note`, and `positions` are optional. When `positions` lists CV folder names, the tab shows how many CV files each folder already holds.
+
+The LinkedIn group `https://www.linkedin.com/groups/40992319/` is pre-configured. It is a members-only group, so the dashboard only opens it in your signed-in browser; it does not read, scrape, or store anything from LinkedIn. Ask interested members to send their CV with consent, then save each file into `CV/<position folder>/` so the dashboard picks it up. Do not copy profile details into the tracker.
 
 ZIP and other unsupported files are listed in the dashboard. Vacancy counts use the latest consolidated JD/JR master available in the Dropbox folder (prepared 4 December 2026); they are only as current as that source file. A name match shows an employee record, but does not prove that the matched CV caused the hire. HR should verify matched and duplicate-name rows before treating them as confirmed hiring outcomes.

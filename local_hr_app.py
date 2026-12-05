@@ -13,10 +13,11 @@ from docx import Document
 from docx.oxml.ns import qn
 
 from cv_parser import parse_candidate
+from sourcing_sources import load_sourcing_sources
 
 
 ROOT = Path(os.environ["MARATHON_MYANMAR_ROOT"]) if os.environ.get("MARATHON_MYANMAR_ROOT") else None
-SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".jpg", ".jpeg", ".png"}
+SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".rtf", ".jpg", ".jpeg", ".png"}
 NAME_TITLES = {"mg", "ma", "u", "daw", "ko", "mr", "mrs", "ms", "miss", "dr"}
 MANUAL_CV_NAME_OVERRIDES = {
     "CV/20261118 - U Si Thu Phyo - CV.pdf": "Mg Nyi Lwin Moe",
@@ -257,7 +258,7 @@ def scan_cv_folders(roots, employee_rows):
                 continue
 
             parsed = {}
-            if path.suffix.lower() in {".pdf", ".docx"}:
+            if path.suffix.lower() in {".pdf", ".docx", ".rtf"}:
                 try:
                     parsed = parse_candidate(path)
                 except Exception as exc:  # Keep a damaged file visible for manual follow-up.
@@ -506,6 +507,12 @@ public_rows, public_data_errors = load_public_intake_data(
     PUBLIC_RECRUITMENT_FILE,
     TRACKING_CV_FILE,
 )
+try:
+    sourcing_sources = load_sourcing_sources()
+    sourcing_error = None
+except ValueError as exc:
+    sourcing_sources = []
+    sourcing_error = str(exc)
 jd_files = sorted(
     path for path in JD_DIR.rglob("*")
     if path.is_file() and path.suffix.lower() in {".rtf", ".docx", ".csv"}
@@ -540,8 +547,8 @@ metric_cols[2].metric("ရှိပြီးသား QR Code", sum(bool(row["qr
 metric_cols[3].metric("Master File အမည်ကိုက် CV", len(matched_hires))
 metric_cols[4].metric("ထပ်စစ်ရန်", len(ambiguous_hires) + len(unnamed_files))
 
-overview_tab, vacancy_tab, position_tab, hired_tab, qr_tab, jd_tab, scan_tab = st.tabs(
-    ["ခြုံငုံသုံးသပ်ချက်", "Current Vacancies", "CV ရာထူးအလိုက်", "အလုပ်ဝင်မှတ်တမ်းနှင့် CV", "QR Code / Apply", "ရာထူး JD/JR အားလုံး", "ဖိုင်စစ်ဆေးချက်"]
+overview_tab, vacancy_tab, position_tab, hired_tab, qr_tab, jd_tab, scan_tab, sourcing_tab = st.tabs(
+    ["ခြုံငုံသုံးသပ်ချက်", "Current Vacancies", "CV ရာထူးအလိုက်", "အလုပ်ဝင်မှတ်တမ်းနှင့် CV", "QR Code / Apply", "ရာထူး JD/JR အားလုံး", "ဖိုင်စစ်ဆေးချက်", "Sourcing sources"]
 )
 
 public_tab = st.tabs(["Public CV data"])[0]
@@ -740,3 +747,35 @@ with scan_tab:
             {"ဖိုင်": path.name, "အမှားအမျိုးအစား": error}
             for path, error in scan_errors
         ]), alt="စာသားထုတ်ရာတွင် error ရှိသော CV ဖိုင်များ", hide_index=True)
+
+with sourcing_tab:
+    st.caption("Where CVs come from. Open a source while signed in, ask candidates to send their CV with consent, then save each file into a position folder under the CV folder.")
+    if sourcing_error:
+        st.error(f"sourcing_sources.json could not be read: {sourcing_error}")
+    if not sourcing_sources:
+        st.info("No sourcing sources are configured yet. Add them to sourcing_sources.json in this repository folder.")
+    for index, source in enumerate(sourcing_sources):
+        with st.container(border=True):
+            title_col, action_col = st.columns([3, 1], vertical_alignment="center")
+            title_col.subheader(source["name"])
+            if source["platform"]:
+                title_col.caption(source["platform"])
+            action_col.link_button("Open source", source["url"], key=f"sourcing-open-{index}")
+            if source["note"]:
+                st.write(source["note"])
+            if source["positions"]:
+                position_rows = []
+                for position in source["positions"]:
+                    folder = CV_ROOT / position
+                    file_count = len([path for path in folder.rglob("*") if path.is_file()]) if folder.is_dir() else 0
+                    position_rows.append(
+                        {
+                            "Position folder": position,
+                            "CV files": file_count,
+                            "Folder": "Found" if folder.is_dir() else "Not found",
+                        }
+                    )
+                st.dataframe(pd.DataFrame(position_rows), hide_index=True)
+    st.divider()
+    st.caption(f"CV folders live under: `{CV_ROOT}`")
+    st.caption("Save each CV as '<candidate name> - <role>.<pdf/docx/rtf>' so the filename fallback can read the name.")
