@@ -25,7 +25,7 @@ You can set `MARATHON_MYANMAR_ROOT` in PowerShell before running the script to s
 
 ## What the dashboard does
 
-- Lists PDF and DOCX CVs by their first folder under `CV`.
+- Lists PDF, DOCX, and RTF CVs by their first folder under `CV`.
 - Shows exact normalized-name matches against the employee list in a separate tab. Matches are a review aid and must be confirmed by HR; duplicate names are flagged as possible matches.
 - Links a JD/JR file when its filename matches the position folder. Master JD/JR documents remain available for positions without an exact filename match.
 - Reads only employee name, designation, department, and resignation date from the employee workbook.

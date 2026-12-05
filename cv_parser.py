@@ -1,18 +1,24 @@
 import re
+from pathlib import Path
+
 import pdfplumber
 from docx import Document
+from striprtf.striprtf import rtf_to_text
 
 
 def extract_text(path):
-    path = str(path)
-    if path.lower().endswith(".pdf"):
-        with pdfplumber.open(path) as pdf:
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if suffix == ".pdf":
+        with pdfplumber.open(str(path)) as pdf:
             return "\n".join(page.extract_text() or "" for page in pdf.pages)
-    if path.lower().endswith(".docx"):
-        document = Document(path)
+    if suffix == ".docx":
+        document = Document(str(path))
         parts = [paragraph.text for paragraph in document.paragraphs]
         parts.extend(cell.text for table in document.tables for row in table.rows for cell in row.cells)
         return "\n".join(parts)
+    if suffix == ".rtf":
+        return rtf_to_text(path.read_text(encoding="utf-8", errors="ignore"))
     raise ValueError("Unsupported CV format")
 
 

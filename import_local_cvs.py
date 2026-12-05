@@ -7,7 +7,7 @@ from cv_parser import parse_candidate
 from local_cv_ai import DEFAULT_MODEL, LocalCVExtractionError, enrich_candidate
 
 
-SUPPORTED_EXTENSIONS = {".pdf", ".docx"}
+SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".rtf"}
 
 
 def supported_cv_files(folder):
@@ -68,7 +68,7 @@ def import_local_cvs(folder, *, use_ai=False, model=DEFAULT_MODEL, dry_run=False
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Extract metadata from local PDF and DOCX CVs and optionally import it."
+        description="Extract metadata from local PDF, DOCX, and RTF CVs and optionally import it."
     )
     parser.add_argument("folder", help="Folder containing local CV files")
     parser.add_argument(
