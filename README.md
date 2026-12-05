@@ -32,3 +32,14 @@ You can set `MARATHON_MYANMAR_ROOT` in PowerShell before running the script to s
 - Keeps CV and employee data on this computer. The app does not upload or persist parsed candidate records.
 
 JPG, PNG, ZIP, and other unsupported files are listed in the dashboard; they are not OCR-processed. Position folders without supported CV files still appear in the position list. No candidate ranking or hiring decision is made.
+
+## Streamlit Community Cloud
+
+A `streamlit_app.py` entry point is included for Streamlit Community Cloud deployment. Because the dashboard reads CV, employee, and JD/JR files from your local Marathon Myanmar Dropbox folder, it must run locally with `MARATHON_MYANMAR_ROOT` set. Streamlit Community Cloud cannot access local Dropbox files, so the cloud entry point will show a configuration error unless you run it locally.
+
+To deploy locally:
+```powershell
+$env:MARATHON_MYANMAR_ROOT = "C:\Path\To\Marathon Myanmar"
+streamlit run streamlit_app.py
+```
+
