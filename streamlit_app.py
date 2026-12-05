@@ -8,7 +8,6 @@ On Streamlit Community Cloud, local Dropbox files are not accessible. Use the
 local dashboard (start_local_hr_app.ps1) instead to read CVs from your computer.
 """
 
-import os
 import streamlit as st
 
 from local_hr_app import ROOT, scan_cv_folder, load_employee_roster, candidate_table
