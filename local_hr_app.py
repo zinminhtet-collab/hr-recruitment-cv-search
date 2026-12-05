@@ -12,7 +12,7 @@ from cv_parser import parse_candidate
 
 
 ROOT = Path(os.environ["MARATHON_MYANMAR_ROOT"]) if os.environ.get("MARATHON_MYANMAR_ROOT") else None
-SUPPORTED_EXTENSIONS = {".pdf", ".docx"}
+SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".rtf"}
 EMPLOYEE_COLUMNS = [
     "Employee Name",
     "Designation",
@@ -274,7 +274,7 @@ with scan_tab:
     st.write(f"CV folder: `{CV_ROOT}`")
     st.write(f"Employee source: `{EMPLOYEE_FILE}`")
     st.write(f"JD/JR folder: `{JD_DIR}`")
-    st.caption("PDF and DOCX CVs are parsed. Images, ZIP files, and other formats are listed as unsupported.")
+    st.caption("PDF, DOCX, and RTF CVs are parsed. Images, ZIP files, and other formats are listed as unsupported.")
     if unsupported_files:
         st.subheader("Unsupported files")
         st.dataframe(pd.DataFrame([

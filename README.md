@@ -25,10 +25,21 @@ You can set `MARATHON_MYANMAR_ROOT` in PowerShell before running the script to s
 
 ## What the dashboard does
 
-- Lists PDF and DOCX CVs by their first folder under `CV`.
+- Lists PDF, DOCX, and RTF CVs by their first folder under `CV`.
 - Shows exact normalized-name matches against the employee list in a separate tab. Matches are a review aid and must be confirmed by HR; duplicate names are flagged as possible matches.
 - Links a JD/JR file when its filename matches the position folder. Master JD/JR documents remain available for positions without an exact filename match.
 - Reads only employee name, designation, department, and resignation date from the employee workbook.
 - Keeps CV and employee data on this computer. The app does not upload or persist parsed candidate records.
 
 JPG, PNG, ZIP, and other unsupported files are listed in the dashboard; they are not OCR-processed. Position folders without supported CV files still appear in the position list. No candidate ranking or hiring decision is made.
+
+## Streamlit Community Cloud
+
+A `streamlit_app.py` entry point is included for Streamlit Community Cloud deployment. Because the dashboard reads CV, employee, and JD/JR files from your local Marathon Myanmar Dropbox folder, it must run locally with `MARATHON_MYANMAR_ROOT` set. Streamlit Community Cloud cannot access local Dropbox files, so the cloud entry point will show a configuration error unless you run it locally.
+
+To deploy locally:
+```powershell
+$env:MARATHON_MYANMAR_ROOT = "C:\Path\To\Marathon Myanmar"
+streamlit run streamlit_app.py
+```
+
