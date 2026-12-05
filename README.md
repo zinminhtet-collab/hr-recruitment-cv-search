@@ -33,6 +33,7 @@ You can set `MARATHON_MYANMAR_ROOT` in PowerShell before running the script to s
 - Matches candidate names against the `Employment Master` sheet, ignores common Myanmar honorifics, uses role context to flag duplicate-name records for review, and includes files in both `CV` and `CV_Received`.
 - Reads only employee ID, English/Myanmar name, status, designation, department, location, joined date, and exit date from the master workbook.
 - Watches the CV folders, Employee Master, vacancy/QR master, and JD/JR folder every 20 seconds while the app is open; a changed source triggers a full dashboard refresh.
+- Adds a public CV/intake tab with Position and Location filters from Recruitment/data.csv and tracking CV.xlsx. It shows links, source, date, review status, and contact status without scraping social platforms.
 - Keeps CV and employee data on this computer. The app does not upload or persist parsed candidate records.
 
 ZIP and other unsupported files are listed in the dashboard. Vacancy counts use the latest consolidated JD/JR master available in the Dropbox folder (prepared 4 December 2026); they are only as current as that source file. A name match shows an employee record, but does not prove that the matched CV caused the hire. HR should verify matched and duplicate-name rows before treating them as confirmed hiring outcomes.

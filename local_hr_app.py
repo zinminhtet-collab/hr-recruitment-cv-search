@@ -127,6 +127,71 @@ def load_employee_roster(path):
     ]
 
 
+def load_public_intake_data(recruitment_csv, tracking_cv_file):
+    """Load public/intake records into one filterable, review-only table."""
+    rows = []
+    errors = []
+
+    def text_frame(frame):
+        # Convert to object before replacing blanks so pandas does not warn about
+        # inserting strings into numeric columns.
+        return frame.astype(object).where(pd.notna(frame), "")
+
+    if recruitment_csv.is_file():
+        try:
+            frame = text_frame(pd.read_csv(recruitment_csv, encoding="utf-8-sig"))
+            for _, source in frame.iterrows():
+                rows.append({
+                    "name": str(source.get("Full Name", "")).strip(),
+                    "position": str(source.get("Position", "")).strip(),
+                    "experience_skills": str(source.get("Public Post Excerpt", "")).strip(),
+                    "education": "",
+                    "location": "",
+                    "status": str(source.get("HR Review Status", "")).strip(),
+                    "public_link": str(source.get("CV or Public Link", "")).strip(),
+                    "source": str(source.get("Source Platform", "")).strip(),
+                    "post_date": str(source.get("Applied or Found Date", "")).strip(),
+                    "review_status": str(source.get("HR Review Status", "")).strip(),
+                    "contact_status": "",
+                    "notes": str(source.get("HR Notes", "")).strip(),
+                })
+        except Exception as exc:
+            errors.append((recruitment_csv.name, type(exc).__name__))
+
+    if tracking_cv_file.is_file():
+        try:
+            frame = text_frame(pd.read_excel(tracking_cv_file, sheet_name="Cashier Candidates", engine="openpyxl"))
+            for _, source in frame.iterrows():
+                rows.append({
+                    "name": str(source.get("Candidate Name", "")).strip(),
+                    "position": "Cashier",
+                    "experience_skills": str(source.get("Experience / Skills", "")).strip(),
+                    "education": "",
+                    "location": str(source.get("Location (as stated)", "")).strip(),
+                    "status": str(source.get("Job-seeking confirmed?", "")).strip(),
+                    "public_link": str(source.get("CV Link", "")).strip(),
+                    "source": "Cashier tracking CV",
+                    "post_date": "",
+                    "review_status": str(source.get("Job-seeking confirmed?", "")).strip(),
+                    "contact_status": str(source.get("Contacted?", "")).strip(),
+                    "notes": str(source.get("Notes", "")).strip(),
+                })
+        except Exception as exc:
+            errors.append((tracking_cv_file.name, type(exc).__name__))
+
+    cleaned = []
+    seen = set()
+    for row in rows:
+        if not any(row[field] for field in ("name", "public_link", "notes")):
+            continue
+        key = (normalize_name(row["name"]), row["position"].casefold(), row["public_link"], row["source"])
+        if key in seen:
+            continue
+        seen.add(key)
+        cleaned.append(row)
+    return cleaned, errors
+
+
 def employee_record_key(employee):
     if employee["employee_id"]:
         return ("id", employee["employee_id"].casefold())
@@ -374,6 +439,8 @@ EMPLOYEE_FILE = ROOT / "02_Employee_Data" / "ManpowerList-MasterData-ZHTE-MERGED
 JD_DIR = ROOT / "04_Recruitment" / "JD_JR_All_Positions"
 RECRUITMENT_ROOT = ROOT / "04_Recruitment"
 VACANCY_MASTER_FILE = RECRUITMENT_ROOT / "Marathon - All Position JD JR Master - ZMH - Finance Manager Updated.docx"
+PUBLIC_RECRUITMENT_FILE = RECRUITMENT_ROOT / "data.csv"
+TRACKING_CV_FILE = RECRUITMENT_ROOT / "tracking CV.xlsx"
 JD_MASTER_FILES = [
     VACANCY_MASTER_FILE,
     RECRUITMENT_ROOT / "Marathon_Verified_Current_JD_JR_By_Department.docx",
@@ -397,7 +464,15 @@ if not VACANCY_MASTER_FILE.is_file():
 @st.fragment(run_every="20s")
 def watch_local_sources():
     """Refresh the full dashboard when a watched local source file changes."""
-    watched_sources = [CV_ROOT, CV_RECEIVED_ROOT, EMPLOYEE_FILE, VACANCY_MASTER_FILE, JD_DIR]
+    watched_sources = [
+        CV_ROOT,
+        CV_RECEIVED_ROOT,
+        EMPLOYEE_FILE,
+        VACANCY_MASTER_FILE,
+        JD_DIR,
+        PUBLIC_RECRUITMENT_FILE,
+        TRACKING_CV_FILE,
+    ]
     current_signature = source_signature(watched_sources)
     previous_signature = st.session_state.get("hr_source_signature")
     if previous_signature is None:
@@ -426,6 +501,10 @@ except Exception as exc:
 
 candidates, unsupported_files, scan_errors = scan_cv_folders(
     [CV_ROOT, CV_RECEIVED_ROOT], employee_rows
+)
+public_rows, public_data_errors = load_public_intake_data(
+    PUBLIC_RECRUITMENT_FILE,
+    TRACKING_CV_FILE,
 )
 jd_files = sorted(
     path for path in JD_DIR.rglob("*")
@@ -464,6 +543,8 @@ metric_cols[4].metric("ထပ်စစ်ရန်", len(ambiguous_hires) + len(
 overview_tab, vacancy_tab, position_tab, hired_tab, qr_tab, jd_tab, scan_tab = st.tabs(
     ["ခြုံငုံသုံးသပ်ချက်", "Current Vacancies", "CV ရာထူးအလိုက်", "အလုပ်ဝင်မှတ်တမ်းနှင့် CV", "QR Code / Apply", "ရာထူး JD/JR အားလုံး", "ဖိုင်စစ်ဆေးချက်"]
 )
+
+public_tab = st.tabs(["Public CV data"])[0]
 
 with overview_tab:
     st.subheader("လက်ရှိခေါ်ယူနေသောရာထူးများ")
@@ -518,6 +599,60 @@ with position_tab:
                             st.write(match_table_row(row, employee))
                     else:
                         st.write("Master File record:", match_table_row(row, row["employee"]))
+
+with public_tab:
+    st.subheader("Public CV data / candidate intake")
+    st.caption("Public link, form submission, and consent/review records ကို position နဲ့ location အလိုက် filter လုပ်နိုင်ပါတယ်။ Auto-scraping မလုပ်ပါ။")
+    if public_data_errors:
+        st.warning("Public data source အချို့ ဖတ်မရပါ: " + ", ".join(f"{name} ({error})" for name, error in public_data_errors))
+    if public_rows:
+        public_positions = sorted({row["position"] or "Position not provided" for row in public_rows}, key=str.casefold)
+        public_locations = sorted({row["location"] or "Location not provided" for row in public_rows}, key=str.casefold)
+        filter_cols = st.columns(2)
+        selected_public_position = filter_cols[0].selectbox(
+            "Position",
+            ["All positions", *public_positions],
+            key="public-position-filter",
+        )
+        selected_public_location = filter_cols[1].selectbox(
+            "Location",
+            ["All locations", *public_locations],
+            key="public-location-filter",
+        )
+
+        filtered_public_rows = [
+            row for row in public_rows
+            if (selected_public_position == "All positions" or (row["position"] or "Position not provided") == selected_public_position)
+            and (selected_public_location == "All locations" or (row["location"] or "Location not provided") == selected_public_location)
+        ]
+        st.metric("Matching public/intake records", len(filtered_public_rows))
+        public_table = pd.DataFrame([
+            {
+                "Name": row["name"] or "Name not provided",
+                "Job title / applied position": row["position"] or "Position not provided",
+                "Experience / skills": row["experience_skills"],
+                "Education / certificate": row["education"],
+                "Location": row["location"] or "Location not provided",
+                "Open to Work / status": row["status"],
+                "Public CV / post link": row["public_link"],
+                "Source platform": row["source"],
+                "Post / submitted date": row["post_date"],
+                "HR review status": row["review_status"],
+                "Contact status": row["contact_status"],
+                "Notes": row["notes"],
+            }
+            for row in filtered_public_rows
+        ])
+        st.dataframe(
+            public_table,
+            column_config={
+                "Public CV / post link": st.column_config.LinkColumn("Public CV / post link", display_text="Open link"),
+            },
+            alt="Position နှင့် location filter လုပ်ထားသော public CV နှင့် candidate intake records",
+            hide_index=True,
+        )
+    else:
+        st.info("Public CV/intake source record မတွေ့ပါ။ data.csv သို့မဟုတ် tracking CV.xlsx ထည့်ပါ။")
 
 with hired_tab:
     st.caption("အမည်ကိုက်ညီတဲ့ CV များကို Employment Master နဲ့စစ်ထားပါတယ်။ Master File ထဲက status ကွက်လပ်ဖြစ်နိုင်ပြီး၊ အမည်ကိုက်ညီမှုတစ်ခုတည်းက CV ဖြင့်ခန့်ထားကြောင်းကို အတည်မပြုပါ။")
