@@ -58,6 +58,14 @@ def test_destination_sits_under_position_folder(tmp_path):
     assert target.name == "Aung Aung - cv.pdf"
 
 
+def test_destination_accepts_the_cv_folder_directly(tmp_path):
+    cv_root = tmp_path / "CV"
+    cv_root.mkdir()
+    target = destination(cv_root, "Su Su", "Driver", "my cv.docx")
+    assert target.parent == cv_root / "Driver"
+    assert target.name == "Su Su - my cv.docx"
+
+
 def test_sync_dry_run_maps_rows_to_folders(tmp_path):
     csv_path = tmp_path / "export.csv"
     write_csv(

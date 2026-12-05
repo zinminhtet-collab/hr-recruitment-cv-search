@@ -99,13 +99,21 @@ def original_filename(url, fallback="cv.pdf"):
     return ILLEGAL.sub("_", name)
 
 
+def resolve_cv_root(root):
+    """Accept the Marathon Myanmar folder or the CV folder itself."""
+    path = Path(root)
+    if path.name.lower() == "cv":
+        return path
+    return path / "CV"
+
+
 def destination(root, applicant, position, filename):
     stem, suffix = Path(filename).stem, Path(filename).suffix
     if suffix.lower() not in SUPPORTED_EXTENSIONS:
         suffix = ".pdf"
     cleaned_stem = ILLEGAL.sub("_", stem)[:80]
     applicant = ILLEGAL.sub("_", str(applicant or "Applicant")).strip()
-    folder = root / "CV" / position
+    folder = resolve_cv_root(root) / position
     return folder / f"{applicant} - {cleaned_stem}{suffix}".replace("  ", " ")
 
 
@@ -182,7 +190,7 @@ def main(argv=None):
         description="Download Tally CV uploads into CV/<Position> folders.")
     parser.add_argument("csv", help="Tally CSV export or Google Sheets CSV")
     parser.add_argument("--root", default=str(DEFAULT_ROOT),
-                        help="Marathon Myanmar folder (contains CV/)")
+                        help="Marathon Myanmar folder or the CV folder itself")
     parser.add_argument("--state", default=DEFAULT_STATE,
                         help="JSON file remembering downloaded links")
     parser.add_argument("--dry-run", action="store_true",
