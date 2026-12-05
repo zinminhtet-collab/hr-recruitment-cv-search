@@ -50,6 +50,10 @@ coverage.xml
 *.lcov
 .hypothesis/
 .pytest_cache/
+
+# Local git worktrees created inside the repo
+hr-re-feat-*/
+
 cover/
 
 # Translations
