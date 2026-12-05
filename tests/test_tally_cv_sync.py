@@ -1,10 +1,13 @@
 import csv
 import json
+import os
+import time
 
 import pytest
 
 from tally_cv_sync import (
     destination,
+    find_latest_export,
     original_filename,
     pick_column,
     resolve_position,
@@ -114,3 +117,19 @@ def test_sync_requires_a_file_column(tmp_path):
     write_csv(csv_path, ["Full Name"], [{"Full Name": "Aung Aung"}])
     with pytest.raises(ValueError):
         sync(csv_path, tmp_path, tmp_path / "state.json", dry_run=True)
+
+
+def test_find_latest_export_ignores_unrelated_csv(tmp_path):
+    old = tmp_path / "tally-export.csv"
+    old.write_text("a", encoding="utf-8")
+    os.utime(old, (time.time() - 60, time.time() - 60))
+    new = tmp_path / "Tally CV export.csv"
+    new.write_text("b", encoding="utf-8")
+    (tmp_path / "Recruitment Tracker.csv").write_text("c", encoding="utf-8")
+    assert find_latest_export(tmp_path) == new
+
+
+def test_find_latest_export_raises_without_export(tmp_path):
+    (tmp_path / "Unrelated.csv").write_text("x", encoding="utf-8")
+    with pytest.raises(FileNotFoundError):
+        find_latest_export(tmp_path)

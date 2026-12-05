@@ -185,10 +185,28 @@ def sync(csv_path, root, state_file=DEFAULT_STATE, dry_run=False):
     return summary
 
 
+def find_latest_export(downloads=None):
+    """Return the newest Tally / CV CSV in the Downloads folder."""
+    downloads = Path(downloads or (Path.home() / "Downloads"))
+    if not downloads.is_dir():
+        raise FileNotFoundError(f"Downloads folder not found: {downloads}")
+    candidates = [
+        path for path in downloads.glob("*.csv")
+        if any(word in path.name.lower() for word in ("tally", "export", "cv"))
+    ]
+    if not candidates:
+        raise FileNotFoundError(
+            "No Tally CSV found in Downloads. Export the submissions from "
+            "Tally first, or pass the file path explicitly."
+        )
+    return max(candidates, key=lambda path: path.stat().st_mtime)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Download Tally CV uploads into CV/<Position> folders.")
-    parser.add_argument("csv", help="Tally CSV export or Google Sheets CSV")
+    parser.add_argument("csv", nargs="?",
+                        help="Tally CSV export (default: newest in Downloads)")
     parser.add_argument("--root", default=str(DEFAULT_ROOT),
                         help="Marathon Myanmar folder or the CV folder itself")
     parser.add_argument("--state", default=DEFAULT_STATE,
@@ -197,7 +215,8 @@ def main(argv=None):
                         help="Show where each CV would be stored")
     args = parser.parse_args(argv)
     try:
-        summary = sync(args.csv, args.root, args.state, args.dry_run)
+        summary = sync(args.csv or find_latest_export(), args.root,
+                       args.state, args.dry_run)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print("Sync summary:", summary)
