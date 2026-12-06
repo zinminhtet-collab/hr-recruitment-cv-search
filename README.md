@@ -32,10 +32,17 @@ You can set `MARATHON_MYANMAR_ROOT` in PowerShell before running the script to s
 - Reads PDF, DOCX, and RTF CV text, and lists JPG/PNG CVs using their filename or a manually checked name. Images are not OCR-processed.
 - Matches candidate names against the `Employment Master` sheet, ignores common Myanmar honorifics, uses role context to flag duplicate-name records for review, and includes files in both `CV` and `CV_Received`.
 - Reads only employee ID, English/Myanmar name, status, designation, department, location, joined date, and exit date from the master workbook.
-- Watches the CV folders, Employee Master, vacancy/QR master, and JD/JR folder every 20 seconds while the app is open; a changed source triggers a full dashboard refresh.
-- Adds a public CV/intake tab with Position and Location filters from Recruitment/data.csv and tracking CV.xlsx. It shows links, source, date, review status, and contact status without scraping social platforms.
+- Watches the CV folders, Employee Master, vacancy/QR master, JD/JR folder, and local driver directory every 20 seconds while the app is open; a changed source triggers a full dashboard refresh.
+- Adds a Candidate Applications tab for Tally form submissions only; it remains empty until a CSV exported from Tally is uploaded. Public CV/intake records from `data.csv` and `tracking CV.xlsx` are kept separate in Public CV Search.
+- Adds an Admin Contacts tab backed by `12_Admin_Facilities/business_contacts.json` in the local Dropbox data folder. It shows source files, public source links, addresses, contact details, and clearly separates documented purchases from research-only leads and hotel rate comparisons.
+- Replaces Employee Match with a Car Drivers tab backed by `12_Admin_Facilities/car_driver_directory.json` in the local Dropbox data folder. Driver details are editable and saved locally; missing or uncertain fields remain blank or marked for confirmation.
+- Adds an Electrical Plans tab that features the original `MKT Single Line.dwg` for download alongside the other office plans. Paired PDF/PNG/JPG previews can be uploaded locally; export DWG or PowerPoint slides to PDF first because browsers do not render those formats directly.
+- Adds a Floor Plan Dashboard with the supplied master plan and a separate raster preview moving the Meeting Room label directly above Reception. The source PDF is preserved unchanged; the corrected preview is not an engineering-approved CAD revision.
 - Adds a Sourcing sources tab driven by `sourcing_sources.json`, so HR can open job groups and pages (for example a LinkedIn group) and see how many CVs each position folder already holds.
-- Keeps CV and employee data on this computer. The app does not upload or persist parsed candidate records.
+- Adds a private Interview Pass tab driven by `04_Recruitment/interview_pass_list.json`. It displays only the candidates selected in that local file, their parsed CV details, and CV downloads; candidates without a CV remain listed as pending.
+- Keeps the contacts directory in the Dropbox-synced company folder and the dashboard bound to localhost. The app does not upload parsed candidate records; OneDrive/SharePoint/Google Drive accounts are not connected.
+
+The Interview Pass configuration is stored in the local Dropbox data folder, not in this Git repository. Use paths relative to `Marathon Myanmar` in its `cv_files` arrays. JPG/PNG CVs are previewed but not OCR-processed, so review their contents directly.
 
 ## Sourcing sources
 

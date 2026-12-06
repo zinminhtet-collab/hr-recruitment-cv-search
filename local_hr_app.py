@@ -9,11 +9,14 @@ from io import BytesIO
 from pathlib import Path
 
 import pandas as pd
+import pypdfium2 as pdfium
 import streamlit as st
 from docx import Document
 from docx.oxml.ns import qn
 
 from cv_parser import parse_candidate
+from business_contacts import load_business_contacts
+from car_driver_directory import load_car_drivers, save_car_drivers
 from candidate_consent import confirm_candidate, get_confirmation
 from linkedin_daily_sourcing import (
     approve_daily_item,
@@ -29,10 +32,12 @@ from linkedin_group_invites import (
 )
 from linkedin_sourcing_agent import build_connection_note, build_linkedin_people_search_url
 from linkedin_post_approval import approve_request, create_request, latest_request, mark_posted
+from interview_pass import build_interview_pass_rows, load_interview_pass_list
 from sourcing_sources import load_sourcing_sources
 
 
 ROOT = Path(os.environ["MARATHON_MYANMAR_ROOT"]) if os.environ.get("MARATHON_MYANMAR_ROOT") else None
+TALLY_FORM_URL = "https://tally.so/r/LDWAN1"
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".rtf", ".jpg", ".jpeg", ".png"}
 NAME_TITLES = {"mg", "ma", "u", "daw", "ko", "mr", "mrs", "ms", "miss", "dr"}
 MANUAL_CV_NAME_OVERRIDES = {
@@ -70,6 +75,52 @@ def source_signature(sources):
                 continue
             entries.append((str(path), stat.st_size, stat.st_mtime_ns))
     return hash(tuple(entries))
+
+
+def display_pdf_preview(pdf_data, document_label, max_pages=20, max_dimension=1600):
+    try:
+        document = pdfium.PdfDocument(pdf_data)
+    except pdfium.PdfiumError as exc:
+        st.error(f"PDF preview ဖတ်မရပါ: {exc}")
+        return
+
+    try:
+        page_count = len(document)
+        if page_count == 0:
+            st.info("PDF ထဲတွင် ပြရန်စာမျက်နှာမရှိပါ။")
+            return
+
+        for page_index in range(min(page_count, max_pages)):
+            page = None
+            bitmap = None
+            try:
+                page = document[page_index]
+                page_width, page_height = page.get_size()
+                scale = min(1.0, max_dimension / max(page_width, page_height))
+                bitmap = page.render(scale=scale)
+                preview_image = bitmap.to_pil()
+            except pdfium.PdfiumError as exc:
+                st.error(f"PDF page {page_index + 1} ကို render မလုပ်နိုင်ပါ: {exc}")
+                return
+            finally:
+                if bitmap is not None:
+                    bitmap.close()
+                if page is not None:
+                    page.close()
+
+            st.image(
+                preview_image,
+                caption=f"{document_label} · page {page_index + 1} of {page_count}",
+                width="stretch",
+            )
+
+        if page_count > max_pages:
+            st.warning(
+                f"Preview တွင် ပထမ {max_pages} စာမျက်နှာသာပြထားပါတယ်။ "
+                "ကျန်စာမျက်နှာများအတွက် PDF အပြည့်အစုံကို download လုပ်ပါ။"
+            )
+    finally:
+        document.close()
 
 
 def normalize_name(value):
@@ -482,12 +533,19 @@ RECRUITMENT_ROOT = ROOT / "04_Recruitment"
 VACANCY_MASTER_FILE = RECRUITMENT_ROOT / "Marathon - All Position JD JR Master - ZMH - Finance Manager Updated.docx"
 PUBLIC_RECRUITMENT_FILE = RECRUITMENT_ROOT / "data.csv"
 TRACKING_CV_FILE = RECRUITMENT_ROOT / "tracking CV.xlsx"
+BUSINESS_CONTACTS_FILE = ROOT / "12_Admin_Facilities" / "business_contacts.json"
+CAR_DRIVER_FILE = ROOT / "12_Admin_Facilities" / "car_driver_directory.json"
+ELECTRICAL_PLANS_DIR = ROOT / "12_Admin_Facilities" / "Office_Electrical_Plans"
+MASTER_FLOOR_PLAN_PDF = ELECTRICAL_PLANS_DIR / "Mya_Kan_Thar_Master_Floor_Plan_A0_Room_Areas_Estimated.pdf"
+CORRECTED_FLOOR_PLAN_PDF = ELECTRICAL_PLANS_DIR / "Mya_Kan_Thar_Master_Floor_Plan_Meeting_Room_Corrected.pdf"
+CORRECTED_FLOOR_PLAN_PNG = ELECTRICAL_PLANS_DIR / "Mya_Kan_Thar_Master_Floor_Plan_Meeting_Room_Corrected.png"
 JD_MASTER_FILES = [
     VACANCY_MASTER_FILE,
     RECRUITMENT_ROOT / "Marathon_Verified_Current_JD_JR_By_Department.docx",
     RECRUITMENT_ROOT / "Marathon_Current_Vacancies_JD_JR_By_Department.docx",
     RECRUITMENT_ROOT / "Marathon_All_Positions_JD_JR_Master.docx",
 ]
+INTERVIEW_PASS_FILE = RECRUITMENT_ROOT / "interview_pass_list.json"
 
 if not EMPLOYEE_FILE.is_file():
     st.error(f"Employee Master File not found: {EMPLOYEE_FILE}")
@@ -513,6 +571,10 @@ def watch_local_sources():
         JD_DIR,
         PUBLIC_RECRUITMENT_FILE,
         TRACKING_CV_FILE,
+        INTERVIEW_PASS_FILE,
+        BUSINESS_CONTACTS_FILE,
+        CAR_DRIVER_FILE,
+        ELECTRICAL_PLANS_DIR,
     ]
     current_signature = source_signature(watched_sources)
     previous_signature = st.session_state.get("hr_source_signature")
@@ -543,6 +605,15 @@ except Exception as exc:
 candidates, unsupported_files, scan_errors = scan_cv_folders(
     [CV_ROOT, CV_RECEIVED_ROOT], employee_rows
 )
+try:
+    interview_pass_rows = build_interview_pass_rows(
+        load_interview_pass_list(INTERVIEW_PASS_FILE, ROOT),
+        candidates,
+    )
+    interview_pass_error = None
+except (OSError, ValueError) as exc:
+    interview_pass_rows = []
+    interview_pass_error = f"{type(exc).__name__}: {exc}"
 public_rows, public_data_errors = load_public_intake_data(
     PUBLIC_RECRUITMENT_FILE,
     TRACKING_CV_FILE,
@@ -553,6 +624,12 @@ try:
 except ValueError as exc:
     sourcing_sources = []
     sourcing_error = str(exc)
+try:
+    business_contacts = load_business_contacts(BUSINESS_CONTACTS_FILE)
+    business_contacts_error = None
+except (OSError, ValueError) as exc:
+    business_contacts = []
+    business_contacts_error = str(exc)
 jd_files = sorted(
     path for path in JD_DIR.rglob("*")
     if path.is_file() and path.suffix.lower() in {".rtf", ".docx", ".csv"}
@@ -561,12 +638,6 @@ vacancy_rows, qr_positions, vacancy_prepared_date, declared_vacancy_total = load
 for candidate in candidates:
     candidate["jd_file"] = find_jd_file(candidate["position"], jd_files)
 
-matched_hires = [
-    row for row in candidates
-    if isinstance(row["employee"], dict) and not row["employee_state"].startswith("Review needed")
-]
-ambiguous_hires = [row for row in candidates if row["employee_state"].startswith("Review needed")]
-unnamed_files = [row for row in candidates if row["name"] == "Name needs manual review"]
 position_names = {row["position"] for row in candidates}
 position_names.update(path.name for path in CV_ROOT.iterdir() if path.is_dir())
 if CV_RECEIVED_ROOT.is_dir():
@@ -584,14 +655,19 @@ metric_cols = st.columns(4)
 metric_cols[0].metric("Open positions", vacancy_total)
 metric_cols[1].metric("Position types", len(vacancy_rows))
 metric_cols[2].metric("CV files", len(candidates))
-metric_cols[3].metric("Applications", len(public_rows))
+metric_cols[3].metric("Public CV records", len(public_rows))
 
 (
     overview_tab,
     vacancy_tab,
     position_tab,
-    public_tab,
-    hired_tab,
+    interview_pass_tab,
+    applications_tab,
+    public_cv_tab,
+    admin_contacts_tab,
+    car_drivers_tab,
+    electrical_plans_tab,
+    floor_plan_dashboard_tab,
     jd_tab,
     scan_tab,
     sourcing_tab,
@@ -600,8 +676,13 @@ metric_cols[3].metric("Applications", len(public_rows))
         "Overview",
         "Vacancies",
         "CV Inbox",
-        "Applications",
-        "Employee Match",
+        "Interview Pass",
+        "Candidate Applications",
+        "Public CV Search",
+        "Admin Contacts",
+        "Car Drivers",
+        "Electrical Plans",
+        "Floor Plan Dashboard",
         "JD & Apply",
         "File Check",
         "LinkedIn",
@@ -663,22 +744,75 @@ with position_tab:
                     else:
                         st.write("Master File record:", match_table_row(row, row["employee"]))
 
-with public_tab:
+with interview_pass_tab:
+    st.subheader("Interview Pass")
+    st.caption("ဤစာရင်းတွင် သတ်မှတ်ထားသော candidate များကိုသာ ပြထားပြီး CV များကို local Dropbox မှဖတ်ပါတယ်။")
+    if interview_pass_error:
+        st.error(f"Interview Pass စာရင်းကို ဖတ်မရပါ: {interview_pass_error}")
+    else:
+        st.metric("Interview Pass candidates", len(interview_pass_rows))
+        st.dataframe(pd.DataFrame([
+            {
+                "Candidate": row["name"],
+                "Status": row["status"],
+                "CV": row["cv_status"],
+                "Position": row["position"],
+                "Email": row["email"],
+                "Phone": row["phone"],
+            }
+            for row in interview_pass_rows
+        ]), hide_index=True)
+        for index, row in enumerate(interview_pass_rows):
+            with st.expander(f"{row['name']} — {row['cv_status']}"):
+                if row["cv_status"] == "CV pending":
+                    st.info("ဒီ candidate ရဲ့ CV ကို ထည့်ပြီးနောက် Interview Pass စာရင်း config မှာ ချိတ်ပါ။")
+                elif row["cv_status"] == "CV file not indexed":
+                    st.warning("CV ဖိုင်ရှိပေမယ့် dashboard scan ထဲမှာ မတွေ့ပါ။ ဖိုင်အမျိုးအစားကို စစ်ဆေးပါ။")
+                else:
+                    st.write("Position:", row["position"] or "Not detected")
+                    st.write("Email:", row["email"] or "Not extracted")
+                    st.write("Phone:", row["phone"] or "Not extracted")
+                    st.write("Education:", row["education"] or "Not extracted")
+                    st.write("Experience:", row["experience"] or "Not extracted")
+                    st.write("Skills:", row["skills"] or "Not extracted")
+                for file_index, path in enumerate(row["cv_files"]):
+                    if path.suffix.lower() in {".png", ".jpg", ".jpeg"}:
+                        st.image(path, caption=path.name, width=240)
+                    st.download_button(
+                        f"Download CV: {path.name}",
+                        data=path.read_bytes(),
+                        file_name=path.name,
+                        key=f"interview-pass-cv-{index}-{file_index}",
+                    )
+
+with applications_tab:
     st.subheader("Candidate Applications")
-    st.info("Candidates apply at **https://tally.so/r/LDWAN1** or by email at **zinminhtet@marathonmyanmar.com**.")
+    st.caption("ဒီစာရင်းမှာ Tally form ကနေဝင်လာတဲ့ CV submissions များကိုသာ ပြပါတယ်။")
+    st.link_button("Open Tally application form", TALLY_FORM_URL)
     tally_upload = st.file_uploader(
         "Tally submissions CSV ထည့်ပါ",
         type=["csv"],
         key="tally-submissions-upload",
-        help="Tally > Submissions > Export CSV ကို upload လုပ်ပါ။ Candidate records သာ dashboard တွင်ပြမယ်။",
+        help="ဒီ Tally form ရဲ့ Submissions မှ CSV export လုပ်ပြီး upload လုပ်ပါ။ အခြား Public CV search records တွေကို ဒီစာရင်းမှာ မပြပါ။",
     )
     if tally_upload:
         try:
             tally_frame = pd.read_csv(tally_upload)
-            st.success(f"Tally submissions {len(tally_frame)} records")
-            st.dataframe(tally_frame, use_container_width=True, hide_index=True)
-        except Exception as exc:
+            if tally_frame.empty:
+                st.info("Tally form မှ CV submission မရှိသေးပါ။")
+            else:
+                st.metric("Tally CV submissions", len(tally_frame))
+                st.dataframe(tally_frame, use_container_width=True, hide_index=True)
+        except (pd.errors.EmptyDataError, pd.errors.ParserError, UnicodeDecodeError) as exc:
             st.error(f"Tally CSV ဖတ်မရပါ: {type(exc).__name__}")
+
+        st.caption("Tally form မှ export လုပ်ထားသော CSV ကိုသာ upload လုပ်ပါ။")
+    else:
+        st.info("Tally form မှ CV submission မရှိသေးပါ။ Tally CSV export ရရှိမှသာ ဒီမှာပေါ်ပါမယ်။")
+
+with public_cv_tab:
+    st.subheader("Public CV Search")
+    st.caption("Public CV search/intake records သီးသန့်ဖြစ်ပြီး Tally Candidate Applications ထဲမပါဝင်ပါ။")
     if public_data_errors:
         st.warning("Public data source အချို့ ဖတ်မရပါ: " + ", ".join(f"{name} ({error})" for name, error in public_data_errors))
     if public_rows:
@@ -757,31 +891,443 @@ with public_tab:
     else:
         st.info("Public CV/intake source record မတွေ့ပါ။ data.csv သို့မဟုတ် tracking CV.xlsx ထည့်ပါ။")
 
-with hired_tab:
-    st.caption("အမည်ကိုက်ညီတဲ့ CV များကို Employment Master နဲ့စစ်ထားပါတယ်။ Master File ထဲက status ကွက်လပ်ဖြစ်နိုင်ပြီး၊ အမည်ကိုက်ညီမှုတစ်ခုတည်းက CV ဖြင့်ခန့်ထားကြောင်းကို အတည်မပြုပါ။")
-    if matched_hires:
-        st.dataframe(pd.DataFrame([
-            match_table_row(row, row["employee"])
-            for row in matched_hires
-        ]), alt="Employment Master နဲ့ အမည်ကိုက်ညီသော CV နှင့် employee မှတ်တမ်းများ", hide_index=True)
+with admin_contacts_tab:
+    st.subheader("Admin & Business Contacts")
+    st.caption(
+        "Supplier၊ office service နှင့် accommodation contacts များကို source နဲ့ relationship status အလိုက် ခွဲပြထားပါတယ်။"
+    )
+    if business_contacts_error:
+        st.error(f"Business contacts စာရင်းကို ဖတ်မရပါ: {business_contacts_error}")
+    elif business_contacts:
+        categories = sorted(
+            {contact["category"] for contact in business_contacts},
+            key=str.casefold,
+        )
+        relationships = sorted(
+            {contact["relationship"] for contact in business_contacts},
+            key=str.casefold,
+        )
+        filter_columns = st.columns(2)
+        selected_category = filter_columns[0].selectbox(
+            "Service",
+            ["All services", *categories],
+            key="business-contact-service-filter",
+        )
+        selected_relationship = filter_columns[1].selectbox(
+            "Relationship",
+            ["All relationships", *relationships],
+            key="business-contact-relationship-filter",
+        )
+        visible_contacts = [
+            contact
+            for contact in business_contacts
+            if (
+                selected_category == "All services"
+                or contact["category"] == selected_category
+            )
+            and (
+                selected_relationship == "All relationships"
+                or contact["relationship"] == selected_relationship
+            )
+        ]
+        contact_table = pd.DataFrame([
+            {
+                "Company": contact["company"],
+                "Service": contact["category"],
+                "Relationship": contact["relationship"],
+                "Contact name": contact["contact_name"] or "Not listed",
+                "Role": contact["role"] or "Not listed",
+                "Phone": contact["phone"] or "Not found in reviewed sources",
+                "Email": contact["email"] or "Not found in reviewed sources",
+                "Business address": contact["address"] or "Not found in reviewed sources",
+                "Source file": contact["source_document"],
+                "Notes": contact["notes"],
+                "Public source": contact["source_url"],
+            }
+            for contact in visible_contacts
+        ])
+        st.dataframe(
+            contact_table,
+            column_config={
+                "Public source": st.column_config.LinkColumn(
+                    "Public source",
+                    display_text="Open source",
+                ),
+            },
+            width="stretch",
+            hide_index=True,
+        )
     else:
-        st.info("Employment Master နဲ့ အမည်တိတိကျကျကိုက်တဲ့ CV မတွေ့ပါ။")
-    if ambiguous_hires:
-        st.subheader("အမည်တူ၍ အတည်ပြုရန်လိုသော CV များ")
-        review_rows = []
-        for row in ambiguous_hires:
-            employees = row["employee"] if isinstance(row["employee"], list) else [row["employee"]]
-            for employee in employees:
-                review = match_table_row(row, employee)
-                review["အတည်ပြုရန်အကြောင်းရင်း"] = row["employee_state"]
-                review_rows.append(review)
-        st.dataframe(pd.DataFrame(review_rows), alt="အမည်တူဝန်ထမ်းများထဲမှ လူကိုယ်တိုင်ရွေးချယ်ရန်လိုသော CV နှင့် employee records", hide_index=True)
-    if unnamed_files:
-        st.subheader("CV အမည်ကို မဖတ်နိုင်သေးသောဖိုင်များ")
-        st.dataframe(pd.DataFrame([
-            {"CV ဖိုင်": row["cv_path"].name, "ရာထူး folder": row["position"], "အခြေအနေ": "အမည်ကို CV မှ ကိုယ်တိုင်စစ်ရန်"}
-            for row in unnamed_files
-        ]), alt="CV အမည်ကို filename သို့မဟုတ်စာသားမှ မရသဖြင့် ကိုယ်တိုင်စစ်ရန်လိုသောဖိုင်များ", hide_index=True)
+        st.info("Admin/business contacts မရှိသေးပါ။ 12_Admin_Facilities/business_contacts.json ကို ဖြည့်ပါ။")
+    st.caption(
+        "Dropbox-synced company files နှင့် ဖတ်ရှုနိုင်သော public business pages ကို စစ်ထားပါတယ်။ "
+        "OneDrive/SharePoint/Google Drive accounts များကို ဒီ dashboard မှ တိုက်ရိုက်မချိတ်ထားပါ။ "
+        "Purchase/quotation status ကို source file မှ ခွဲပြထားပြီး မသေချာသော phone/address များကို verify လုပ်ပါ။"
+    )
+
+@st.fragment
+def render_car_driver_directory():
+    try:
+        drivers = load_car_drivers(CAR_DRIVER_FILE)
+    except (OSError, ValueError) as exc:
+        st.error(f"Car Driver စာရင်းကို ဖတ်မရပါ: {exc}")
+        return
+
+    st.subheader("Office Car Driver Information")
+    st.caption(
+        "ဖုန်း၊ နေထိုင်ရာမြို့နယ်၊ ယာဉ်၊ ယာဉ်မောင်းလိုင်စင်သက်တမ်းတို့ကို local Dropbox ထဲမှာသာ ဖြည့်သွင်းထားပါ။ "
+        "မူရင်းစာရင်းတွင် status မပြည့်စုံသေးသူများကို Needs confirmation အဖြစ်ထားပါတယ်။"
+    )
+    saved_name = st.session_state.pop("car-driver-last-saved", "")
+    if saved_name:
+        st.success(f"{saved_name} အချက်အလက်ကို သိမ်းပြီးပါပြီ။")
+
+    if drivers:
+        st.metric("Driver records", len(drivers))
+        st.dataframe(
+            pd.DataFrame([
+                {
+                    "Driver": driver["name"],
+                    "Department": driver["department"] or "Not listed",
+                    "Vehicle plate": driver["vehicle_plate"] or "Not assigned",
+                    "Vehicle": driver["vehicle_name"] or "Not listed",
+                    "Phone": driver["phone"] or "Not entered",
+                    "Home township": driver["home_township"] or "Not entered",
+                    "License class": driver["license_class"] or "Not entered",
+                    "License expiry": driver["license_expiry"] or "Not entered",
+                    "Status": driver["status"] or "Needs confirmation",
+                    "Source": driver["source_document"],
+                    "Notes": driver["notes"],
+                }
+                for driver in drivers
+            ]),
+            hide_index=True,
+        )
+    else:
+        st.info("Driver စာရင်းမရှိသေးပါ။ အောက်က form မှာ အသစ်ထည့်နိုင်ပါတယ်။")
+
+    driver_options = ["Add a driver", *[driver["name"] for driver in drivers]]
+    selected_driver = st.selectbox(
+        "ရှိပြီးသား Driver ကိုရွေးပါ သို့မဟုတ် အသစ်ထည့်ပါ",
+        driver_options,
+        key="car-driver-selection",
+    )
+    current_driver = next(
+        (driver for driver in drivers if driver["name"] == selected_driver),
+        None,
+    )
+    selected_index = driver_options.index(selected_driver)
+    status_options = ["Needs confirmation", "Active", "Inactive"]
+    current_status = (
+        current_driver["status"]
+        if current_driver and current_driver["status"] in status_options
+        else status_options[0]
+    )
+
+    with st.form("car-driver-details-form"):
+        name = st.text_input(
+            "Driver name",
+            value=current_driver["name"] if current_driver else "",
+            key=f"car-driver-name-{selected_index}",
+        )
+        department = st.text_input(
+            "Department",
+            value=current_driver["department"] if current_driver else "",
+            key=f"car-driver-department-{selected_index}",
+        )
+        vehicle_columns = st.columns(2)
+        vehicle_plate = vehicle_columns[0].text_input(
+            "Vehicle plate",
+            value=current_driver["vehicle_plate"] if current_driver else "",
+            key=f"car-driver-plate-{selected_index}",
+        )
+        vehicle_name = vehicle_columns[1].text_input(
+            "Vehicle name / model",
+            value=current_driver["vehicle_name"] if current_driver else "",
+            key=f"car-driver-vehicle-{selected_index}",
+        )
+        contact_columns = st.columns(2)
+        phone = contact_columns[0].text_input(
+            "Phone number",
+            value=current_driver["phone"] if current_driver else "",
+            key=f"car-driver-phone-{selected_index}",
+        )
+        home_township = contact_columns[1].text_input(
+            "Home township / area",
+            value=current_driver["home_township"] if current_driver else "",
+            key=f"car-driver-township-{selected_index}",
+        )
+        license_columns = st.columns(2)
+        license_class = license_columns[0].text_input(
+            "License class",
+            value=current_driver["license_class"] if current_driver else "",
+            key=f"car-driver-license-class-{selected_index}",
+        )
+        license_expiry = license_columns[1].text_input(
+            "License expiry (YYYY-MM-DD)",
+            value=current_driver["license_expiry"] if current_driver else "",
+            key=f"car-driver-license-expiry-{selected_index}",
+        )
+        status = st.selectbox(
+            "Status",
+            status_options,
+            index=status_options.index(current_status),
+            key=f"car-driver-status-{selected_index}",
+        )
+        notes = st.text_area(
+            "Notes",
+            value=current_driver["notes"] if current_driver else "",
+            key=f"car-driver-notes-{selected_index}",
+        )
+        submitted = st.form_submit_button("Save driver information")
+
+    if submitted:
+        if not name.strip():
+            st.error("Driver name ထည့်ပါ။")
+            return
+        saved_driver = {
+            "name": name.strip(),
+            "department": department.strip(),
+            "vehicle_plate": vehicle_plate.strip(),
+            "vehicle_name": vehicle_name.strip(),
+            "phone": phone.strip(),
+            "home_township": home_township.strip(),
+            "license_class": license_class.strip(),
+            "license_expiry": license_expiry.strip(),
+            "status": status,
+            "notes": notes.strip(),
+            "source_document": (
+                current_driver["source_document"]
+                if current_driver
+                else "Entered locally in dashboard"
+            ),
+        }
+        updated_drivers = [
+            saved_driver
+            if current_driver and driver["name"] == current_driver["name"]
+            else driver
+            for driver in drivers
+        ]
+        if current_driver is None:
+            updated_drivers.append(saved_driver)
+        try:
+            save_car_drivers(CAR_DRIVER_FILE, updated_drivers)
+        except (OSError, ValueError) as exc:
+            st.error(f"အချက်အလက်ကို သိမ်းမရပါ: {exc}")
+            return
+        st.session_state["car-driver-last-saved"] = saved_driver["name"]
+        st.rerun(scope="fragment")
+
+
+with car_drivers_tab:
+    render_car_driver_directory()
+
+
+with electrical_plans_tab:
+    st.subheader("Office Electrical Plans")
+    st.caption(
+        "ရုံး၏ Ground Floor၊ First Floor၊ Second Floor နဲ့ MKT Single Line DWG ဖိုင်များကို "
+        "local Dropbox မှဖွင့်/ဒေါင်းလုဒ်လုပ်နိုင်ပါတယ်။ DWG preview ကို browser ထဲမှာ မပြနိုင်ပါ။"
+    )
+    electrical_plan_titles = {
+        "01 GF 3.8.26.dwg": "Ground Floor — electrical plan",
+        "02 1F 3.8.26.dwg": "First Floor — electrical plan",
+        "03 2F 3.8.26.dwg": "Second Floor — electrical plan",
+        "MKT Single Line.dwg": "MKT — electrical single-line diagram",
+    }
+    electrical_plan_files = sorted(
+        ELECTRICAL_PLANS_DIR.glob("*.dwg"),
+        key=lambda path: path.name.casefold(),
+    ) if ELECTRICAL_PLANS_DIR.is_dir() else []
+    if not electrical_plan_files:
+        st.info("Electrical plan DWG ဖိုင် မရှိသေးပါ။")
+        st.caption("12_Admin_Facilities/Office_Electrical_Plans ထဲသို့ DWG ဖိုင်များထည့်ပါ။")
+    else:
+        st.dataframe(
+            pd.DataFrame([
+                {
+                    "Plan": electrical_plan_titles.get(path.name, "Electrical plan"),
+                    "File": path.name,
+                    "Size (KB)": round(path.stat().st_size / 1024, 1),
+                    "Last updated": datetime.fromtimestamp(
+                        path.stat().st_mtime
+                    ).strftime("%Y-%m-%d %H:%M"),
+                }
+                for path in electrical_plan_files
+            ]),
+            hide_index=True,
+        )
+        for index, path in enumerate(electrical_plan_files):
+            if path.name == "MKT Single Line.dwg":
+                continue
+            with st.container(border=True):
+                st.markdown(f"#### {electrical_plan_titles.get(path.name, path.name)}")
+                st.download_button(
+                    f"Download DWG: {path.name}",
+                    data=path.read_bytes(),
+                    file_name=path.name,
+                    mime="application/acad",
+                    key=f"electrical-plan-download-{index}",
+                )
+                previews = sorted(
+                    (
+                        preview
+                        for preview in ELECTRICAL_PLANS_DIR.iterdir()
+                        if preview.is_file()
+                        and preview.stem.casefold() == path.stem.casefold()
+                        and preview.suffix.lower() in {".pdf", ".png", ".jpg", ".jpeg"}
+                    ),
+                    key=lambda preview: preview.suffix.casefold(),
+                )
+                if not previews:
+                    st.info(
+                        "Preview မရှိသေးပါ။ DWG ကို PDF သို့ export လုပ်ပြီး "
+                        "အောက်က form မှာထည့်ပါ။"
+                    )
+                for preview in previews:
+                    if preview.suffix.lower() == ".pdf":
+                        display_pdf_preview(
+                            preview.read_bytes(),
+                            document_label=preview.name,
+                        )
+                    else:
+                        st.image(
+                            preview,
+                            caption=f"{path.name} preview · {preview.name}",
+                            width="stretch",
+                        )
+
+        mkt_single_line = ELECTRICAL_PLANS_DIR / "MKT Single Line.dwg"
+        if mkt_single_line.is_file():
+            st.subheader("MKT Single Line — original electrical plan")
+            st.caption(
+                "ဤဖိုင်သည် မူရင်း CAD drawing ဖြစ်ပြီး generated summary မဟုတ်ပါ။ "
+                "DWG ကို browser ထဲတွင် တိုက်ရိုက်မပြနိုင်သဖြင့် CAD viewer ဖြင့်ဖွင့်ပါ။"
+            )
+            st.download_button(
+                "Download MKT Single Line.dwg",
+                data=mkt_single_line.read_bytes(),
+                file_name=mkt_single_line.name,
+                mime="application/acad",
+                key="mkt-single-line-dwg-download",
+            )
+            mkt_previews = sorted(
+                (
+                    preview
+                    for preview in ELECTRICAL_PLANS_DIR.iterdir()
+                    if preview.is_file()
+                    and preview.stem.casefold() == mkt_single_line.stem.casefold()
+                    and preview.suffix.lower() in {".pdf", ".png", ".jpg", ".jpeg"}
+                ),
+                key=lambda preview: preview.suffix.casefold(),
+            )
+            if not mkt_previews:
+                st.info(
+                    "MKT Single Line DWG preview မရှိသေးပါ။ CAD မှ PDF/PNG export လုပ်ပြီး "
+                    "အောက်က preview form မှာထည့်ပါ။"
+                )
+            for preview in mkt_previews:
+                if preview.suffix.lower() == ".pdf":
+                    display_pdf_preview(
+                        preview.read_bytes(),
+                        document_label=preview.name,
+                    )
+                else:
+                    st.image(
+                        preview,
+                        caption=f"MKT Single Line preview · {preview.name}",
+                        width="stretch",
+                    )
+
+        st.subheader("Add or replace a plan preview")
+        st.caption(
+            "PDF၊ PNG သို့မဟုတ် JPG ကိုရွေးထားသော DWG နဲ့တွဲသိမ်းပြီး page မှာပြပေးပါတယ်။ "
+            "PowerPoint slide များကို PDF သို့ export လုပ်ပြီးထည့်ပါ။"
+        )
+        with st.form("electrical-plan-preview-form", clear_on_submit=True):
+            preview_plan = st.selectbox(
+                "Preview ထည့်မည့် DWG",
+                electrical_plan_files,
+                format_func=lambda path: path.name,
+                key="electrical-plan-preview-target",
+            )
+            preview_upload = st.file_uploader(
+                "PDF / PNG / JPG preview",
+                type=["pdf", "png", "jpg", "jpeg"],
+                key="electrical-plan-preview-upload",
+            )
+            save_preview = st.form_submit_button("Save and show preview")
+
+        if save_preview:
+            if preview_upload is None:
+                st.error("PDF သို့မဟုတ် image preview ဖိုင်ရွေးပါ။")
+            else:
+                preview_extension = Path(preview_upload.name).suffix.lower()
+                if preview_extension not in {".pdf", ".png", ".jpg", ".jpeg"}:
+                    st.error("PDF, PNG သို့မဟုတ် JPG ဖိုင်သာ ထည့်နိုင်ပါတယ်။")
+                else:
+                    preview_path = ELECTRICAL_PLANS_DIR / (
+                        preview_plan.stem + preview_extension
+                    )
+                    try:
+                        preview_path.write_bytes(preview_upload.getvalue())
+                    except OSError as exc:
+                        st.error(f"Preview ဖိုင်ကို သိမ်းမရပါ: {exc}")
+                    else:
+                        st.session_state["electrical-preview-last-saved"] = preview_path.name
+                        st.rerun()
+
+    saved_preview = st.session_state.pop("electrical-preview-last-saved", "")
+    if saved_preview:
+        st.success(f"{saved_preview} preview ကို သိမ်းပြီးပြသထားပါတယ်။")
+    st.caption("DWG နှင့် preview ဖိုင်များကို 12_Admin_Facilities/Office_Electrical_Plans မှ local အတွင်းသာ ဖတ်ရှု/သိမ်းဆည်းပါတယ်။")
+
+
+with floor_plan_dashboard_tab:
+    st.subheader("Mya Kan Thar Master Floor Plan")
+    st.caption(
+        "Meeting Room label ကို Reception ရဲ့အပေါ်တည့်တည့်ရှိ အခန်းသို့ရွှေ့ထားပါတယ်။ "
+        "ခန့်မှန်းဧရိယာ ~14 sqm ကိုပါ အခန်းအသစ်နေရာသို့ ရွှေ့ထားပြီး မူရင်း PDF ကို သီးခြားသိမ်းထားပါတယ်။"
+    )
+    st.warning(
+        "ဤ corrected preview သည် label ပြင်ဆင်ထားသော raster copy ဖြစ်ပြီး engineering-approved CAD revision မဟုတ်ပါ။ "
+        "ဆောက်လုပ်ရေး သို့မဟုတ် လျှပ်စစ်လုပ်ငန်းမလုပ်မီ မူရင်း DWG ဖြင့် အတည်ပြုပါ။"
+    )
+    if all(path.is_file() for path in (
+        MASTER_FLOOR_PLAN_PDF,
+        CORRECTED_FLOOR_PLAN_PDF,
+        CORRECTED_FLOOR_PLAN_PNG,
+    )):
+        st.image(
+            CORRECTED_FLOOR_PLAN_PNG,
+            caption="Meeting Room ကို Reception အပေါ်တည့်တည့်ရှိ အခန်းတွင်ပြထားသော corrected floor plan",
+            width="stretch",
+        )
+        download_columns = st.columns(3)
+        download_columns[0].download_button(
+            "Download corrected PDF",
+            data=CORRECTED_FLOOR_PLAN_PDF.read_bytes(),
+            file_name=CORRECTED_FLOOR_PLAN_PDF.name,
+            mime="application/pdf",
+            key="corrected-floor-plan-pdf-download",
+        )
+        download_columns[1].download_button(
+            "Download corrected PNG",
+            data=CORRECTED_FLOOR_PLAN_PNG.read_bytes(),
+            file_name=CORRECTED_FLOOR_PLAN_PNG.name,
+            mime="image/png",
+            key="corrected-floor-plan-png-download",
+        )
+        download_columns[2].download_button(
+            "Download original PDF",
+            data=MASTER_FLOOR_PLAN_PDF.read_bytes(),
+            file_name=MASTER_FLOOR_PLAN_PDF.name,
+            mime="application/pdf",
+            key="original-floor-plan-pdf-download",
+        )
+    else:
+        st.error("Master floor plan သို့မဟုတ် corrected preview ဖိုင်များ မတွေ့ပါ။")
+
 
 with vacancy_tab:
     st.subheader(f"လက်ရှိလစ်လပ်ရာထူးများ — {vacancy_prepared_date}")
