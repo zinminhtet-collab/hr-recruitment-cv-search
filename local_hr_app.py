@@ -11,6 +11,7 @@ from pathlib import Path
 import pandas as pd
 import pypdfium2 as pdfium
 import streamlit as st
+from PIL import Image
 from docx import Document
 from docx.oxml.ns import qn
 
@@ -56,6 +57,33 @@ EMPLOYEE_COLUMNS = [
     "Joined Date",
     "Exit Date",
 ]
+FLOOR_PLAN_REFERENCE_SIZE = (3371, 2384)
+FLOOR_PLAN_ROOM_CENTERS = {
+    "Meeting Room": (360, 530),
+    "Reception": (480, 780),
+    "Board Room": (418, 1220),
+    "M-Kitchen": (805, 1051),
+    "Office Car Location": (1145, 1140),
+    "Finance Room": (402, 1385),
+    "Server Room & Ko Myo Location": (1035, 1348),
+    "Kitchen": (857, 1380),
+    "Products Loading & Unloading Location": (1155, 1405),
+    "Admin Warehouse": (844, 1515),
+    "Warehouse": (280, 1635),
+    "Government Room": (633, 1896),
+    "Zabu Aye Room": (850, 1948),
+    "HR & Admin Room": (1143, 1908),
+    "Management Lunch Area": (2265, 333),
+    "Prayer Room": (2112, 715),
+    "M-Trading": (2426, 657),
+    "BODs Room": (2125, 909),
+    "CEO Room": (2690, 883),
+    "BD Room": (2455, 1048),
+    "Shwe Zay": (2136, 1725),
+    "M-Trading Oil": (2450, 1710),
+    "Finance": (2465, 1878),
+    "M-Teach": (2100, 1998),
+}
 
 
 def source_signature(sources):
@@ -121,6 +149,19 @@ def display_pdf_preview(pdf_data, document_label, max_pages=20, max_dimension=16
             )
     finally:
         document.close()
+
+
+def crop_floor_plan_room(image_path, room_name, crop_size=(520, 420)):
+    reference_x, reference_y = FLOOR_PLAN_ROOM_CENTERS[room_name]
+    reference_width, reference_height = FLOOR_PLAN_REFERENCE_SIZE
+    with Image.open(image_path) as plan:
+        center_x = round(reference_x * plan.width / reference_width)
+        center_y = round(reference_y * plan.height / reference_height)
+        crop_width = min(crop_size[0], plan.width)
+        crop_height = min(crop_size[1], plan.height)
+        left = max(0, min(plan.width - crop_width, center_x - crop_width // 2))
+        top = max(0, min(plan.height - crop_height, center_y - crop_height // 2))
+        return plan.crop((left, top, left + crop_width, top + crop_height))
 
 
 def normalize_name(value):
@@ -1298,6 +1339,17 @@ with floor_plan_dashboard_tab:
         CORRECTED_FLOOR_PLAN_PDF,
         CORRECTED_FLOOR_PLAN_PNG,
     )):
+        selected_room = st.selectbox(
+            "အခန်းရွေးပြီး zoom ကြည့်ရန်",
+            ["Full floor plan", *FLOOR_PLAN_ROOM_CENTERS],
+            key="floor-plan-room-filter",
+        )
+        if selected_room != "Full floor plan":
+            st.image(
+                crop_floor_plan_room(CORRECTED_FLOOR_PLAN_PNG, selected_room),
+                caption=f"{selected_room} — zoomed view",
+                width="stretch",
+            )
         st.image(
             CORRECTED_FLOOR_PLAN_PNG,
             caption="Meeting Room ကို Reception အပေါ်တည့်တည့်ရှိ အခန်းတွင်ပြထားသော corrected floor plan",

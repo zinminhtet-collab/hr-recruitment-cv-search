@@ -8,5 +8,6 @@ pdfplumber
 python-docx
 striprtf
 pandas
+pillow
 openpyxl
 pytest

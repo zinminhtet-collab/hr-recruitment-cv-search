@@ -283,4 +283,12 @@ def test_floor_plan_dashboard_shows_corrected_plan_and_original_download(tmp_pat
         button.key == "original-floor-plan-pdf-download"
         for button in app.get("download_button")
     )
+    room_filter = next(
+        widget
+        for widget in app.get("selectbox")
+        if widget.key == "floor-plan-room-filter"
+    )
+    room_filter.select("Meeting Room").run()
+    floor_plan_tab = next(tab for tab in app.tabs if tab.label == "Floor Plan Dashboard")
+    assert len(floor_plan_tab.get("image")) == 2
     assert not app.exception
