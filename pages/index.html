@@ -33,9 +33,12 @@
     .status{display:inline-flex;align-items:center;gap:6px;color:#15803d;font-weight:700}.status:before{content:"";width:7px;height:7px;border-radius:50%;background:#22c55e}
     .apply-card{background:linear-gradient(145deg,#102a43,#1d4ed8);color:white;border:0}.card-body{padding:18px}.apply-card p{color:#dbeafe;line-height:1.6}
     .apply-card a{display:block;text-align:center;background:white;color:#1e3a8a;text-decoration:none;padding:11px;border-radius:8px;font-weight:800}.apply-card .email{background:transparent;color:#dbeafe;text-align:left;padding:12px 0 0}
+    .mobile-nav{display:none}
     .hidden{display:none}
-    @media(max-width:980px){.shell{grid-template-columns:72px 1fr}aside{padding:20px 10px}.brand div:last-child,nav a span{display:none}nav a{text-align:center}.grid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}}
-    @media(max-width:640px){.shell{display:block}aside{display:none}main{padding:20px 14px}.actions{display:none}.metrics{grid-template-columns:1fr 1fr}.card-header{gap:10px}.search{width:150px}}
+    a:focus-visible,input:focus-visible{outline:3px solid #38bdf8;outline-offset:2px}
+    section[id]{scroll-margin-top:16px}
+    @media(max-width:980px){.shell{grid-template-columns:72px 1fr}aside{padding:20px 10px}.brand div:last-child,aside nav a span{display:none}aside nav a{text-align:center}.grid{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr)}}
+    @media(max-width:640px){.shell{display:block}aside{display:none}main{padding:20px 14px}.topbar{align-items:flex-start;flex-direction:column}.actions{display:flex;width:100%}.actions .button{flex:1;padding:11px 8px;text-align:center}.mobile-nav{display:flex;gap:8px;overflow-x:auto;margin:0 0 16px}.mobile-nav a{flex:none;background:white;border:1px solid var(--line);border-radius:8px;color:var(--navy);padding:10px 12px;text-decoration:none;font-size:14px}.metrics{grid-template-columns:1fr 1fr}.card-header{gap:10px}.search{width:150px}}
   </style>
 </head>
 <body>
@@ -49,6 +52,7 @@
         <div><h1>Recruitment Dashboard</h1><div class="updated">Prepared 4 December 2026 · 31 open positions</div></div>
         <div class="actions"><a class="button secondary" href="mailto:zinminhtet@marathonmyanmar.com">Contact HR</a><a class="button primary" id="applyNow" href="https://tally.so/r/LDWAN1" rel="noopener">Apply now</a></div>
       </div>
+      <nav class="mobile-nav" aria-label="Dashboard sections"><a href="#">Overview</a><a href="#vacancies">Vacancies</a><a href="#apply">Applications</a></nav>
       <section class="metrics">
         <div class="metric"><div class="metric-label">Open positions</div><div class="metric-value">31</div></div>
         <div class="metric"><div class="metric-label">Position types</div><div class="metric-value">15</div></div>
