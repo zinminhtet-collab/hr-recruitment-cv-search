@@ -1,6 +1,9 @@
 import re
+from pathlib import Path
+
 import pdfplumber
 from docx import Document
+from striprtf.striprtf import rtf_to_text
 
 
 def extract_text(path):
@@ -13,6 +16,13 @@ def extract_text(path):
         parts = [paragraph.text for paragraph in document.paragraphs]
         parts.extend(cell.text for table in document.tables for row in table.rows for cell in row.cells)
         return "\n".join(parts)
+    if path.lower().endswith(".rtf"):
+        content = Path(path).read_bytes()
+        try:
+            rtf = content.decode("utf-8")
+        except UnicodeDecodeError:
+            rtf = content.decode("cp1252")
+        return rtf_to_text(rtf)
     raise ValueError("Unsupported CV format")
 
 
