@@ -592,7 +592,7 @@ metric_cols[3].metric("Applications", len(public_rows))
     position_tab,
     public_tab,
     hired_tab,
-    qr_tab,
+    jd_tab,
     scan_tab,
     sourcing_tab,
 ) = st.tabs(
@@ -790,7 +790,7 @@ with vacancy_tab:
     st.caption("ဒီစာရင်းကို 4 December 2026 ရက်စွဲပါ All Position master မှယူထားပါတယ်။ Dropbox master ဖိုင်ပြောင်းပါက app ကို refresh လုပ်ပါ။")
     st.download_button("Current vacancy master ကို download", data=VACANCY_MASTER_FILE.read_bytes(), file_name=VACANCY_MASTER_FILE.name, key="vacancy-master-download")
 
-with qr_tab:
+with jd_tab:
     st.caption("QR ပုံတွေကို နောက်ဆုံး All Position master ထဲက embedded QR images အတိုင်းပြထားပါတယ်။ လျှောက်လွှာ URL ရှိမှသာ Apply ခလုတ်ကိုပြပါတယ်။")
     st.metric("Master ထဲက QR Code", sum(bool(row["qr_image"]) for row in qr_positions))
     for index, row in enumerate(qr_positions):
