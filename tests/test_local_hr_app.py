@@ -56,8 +56,31 @@ def create_dashboard_data_root(root):
         "Branch / Location",
         "Joined Date",
         "Exit Date",
+        "Personal Phone",
+        "CSV phone",
+        "NRC No.",
+        "Manpower Department",
+        "Manpower Designation",
+        "CSV department",
+        "CSV position",
+        "New Joiner Position",
+        "New Joiner Department",
+        "Work Email",
     ]
-    pd.DataFrame(columns=employee_columns).to_excel(
+    pd.DataFrame([{
+        "Employee ID": "MM-0001",
+        "Employee Name": "Okkar Phyo",
+        "Myanmar Name": "ဥက္ကာဖြိုး",
+        "Status": "Active",
+        "Designation": "CEO",
+        "Department": "HQ",
+        "Branch / Location": "Yangon HQ",
+        "Joined Date": "2016-03-01",
+        "Exit Date": None,
+        "Personal Phone": "09-123456789",
+        "NRC No.": "12/ABC(N)123456",
+        "Work Email": "okkarphyo@marathonmyanmar.com",
+    }], columns=employee_columns).to_excel(
         employee_dir / "ManpowerList-MasterData-ZHTE-MERGED-FINAL.xlsx",
         sheet_name="Employment Master",
         index=False,
@@ -95,6 +118,26 @@ def create_dashboard_data_root(root):
     (electrical_plans_dir / "01 GF 3.8.26.dwg").write_bytes(b"synthetic DWG test data")
 
 
+def test_overview_shows_employee_id_name_position_department_nrc_and_phone(tmp_path, monkeypatch):
+    data_root = tmp_path / "data"
+    create_dashboard_data_root(data_root)
+    monkeypatch.setenv("MARATHON_MYANMAR_ROOT", str(data_root))
+
+    app = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
+    employees_tab = next(tab for tab in app.tabs if tab.label == "Employees")
+    employee_table = employees_tab.dataframe[0]
+
+    employee_text = employee_table.value.to_string()
+    assert "MM-0001" in employee_text
+    assert "Okkar Phyo" in employee_text
+    assert "CEO" in employee_text
+    assert "HQ" in employee_text
+    assert "12/ABC(N)123456" in employee_text
+    assert "09-123456789" in employee_text
+    assert employees_tab.metric[0].value == "1"
+    assert not app.exception
+
+
 def test_candidate_applications_only_show_tally_submissions(tmp_path, monkeypatch):
     data_root = tmp_path / "data"
     create_dashboard_data_root(data_root)
@@ -128,6 +171,29 @@ def test_candidate_applications_only_show_tally_submissions(tmp_path, monkeypatc
     assert "QA Candidate" in tally_rows
     assert "Public Only Candidate" not in tally_rows
     assert "Public Only Candidate" in public_tab.dataframe[0].value.to_string()
+
+
+def test_admin_contacts_can_be_added_manually(tmp_path, monkeypatch):
+    data_root = tmp_path / "data"
+    create_dashboard_data_root(data_root)
+    monkeypatch.setenv("MARATHON_MYANMAR_ROOT", str(data_root))
+
+    app = AppTest.from_file(str(APP_PATH), default_timeout=30).run()
+    app.text_input(key="manual-business-company").set_value("Manual Electric Co")
+    app.text_input(key="manual-business-category").set_value("Electrician")
+    app.text_input(key="manual-business-phone").set_value("09-987654321")
+    app.button(key="manual-business-contact-save").click().run()
+
+    contacts_file = data_root / "12_Admin_Facilities" / "business_contacts.json"
+    import json
+    saved = json.loads(contacts_file.read_text(encoding="utf-8"))["contacts"]
+
+    assert any(
+        contact["company"] == "Manual Electric Co"
+        and contact["phone"] == "09-987654321"
+        for contact in saved
+    )
+    assert not app.exception
 
 
 def test_car_drivers_tab_replaces_employee_match_and_saves_locally(tmp_path, monkeypatch):
@@ -278,7 +344,8 @@ def test_floor_plan_dashboard_shows_corrected_plan_and_original_download(tmp_pat
     floor_plan_tab = next(tab for tab in app.tabs if tab.label == "Floor Plan Dashboard")
 
     assert floor_plan_tab.get("image")
-    assert any("engineering-approved CAD revision မဟုတ်" in item.value for item in floor_plan_tab.warning)
+    assert not floor_plan_tab.warning
+    assert not any("Meeting Room label ကို Reception" in item.value for item in floor_plan_tab.caption)
     assert any(
         button.key == "original-floor-plan-pdf-download"
         for button in app.get("download_button")

@@ -62,3 +62,41 @@ def load_business_contacts(path):
         contacts.append(contact)
 
     return contacts
+
+
+def save_business_contacts(path, contacts):
+    """Save and validate a business contact directory."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    normalized = []
+    for index, record in enumerate(contacts, start=1):
+        if not isinstance(record, dict):
+            raise ValueError(f"Business contact {index} must be an object.")
+        missing = [
+            field
+            for field in REQUIRED_FIELDS
+            if not isinstance(record.get(field), str) or not record[field].strip()
+        ]
+        if missing:
+            raise ValueError(
+                f"Business contact {index} needs {', '.join(missing)}."
+            )
+
+        contact = {
+            field: record[field].strip()
+            for field in REQUIRED_FIELDS
+        }
+        for field in OPTIONAL_FIELDS:
+            value = record.get(field, "")
+            if not isinstance(value, str):
+                raise ValueError(
+                    f"{field} for business contact {index} must be text."
+                )
+            contact[field] = value.strip()
+        normalized.append(contact)
+
+    path.write_text(
+        json.dumps({"contacts": normalized}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )

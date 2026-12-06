@@ -31,7 +31,7 @@ You can set `MARATHON_MYANMAR_ROOT` in PowerShell before running the script to s
 - Lists all position JD/JR files and the current vacancy and consolidated master documents for download.
 - Reads PDF, DOCX, and RTF CV text, and lists JPG/PNG CVs using their filename or a manually checked name. Images are not OCR-processed.
 - Matches candidate names against the `Employment Master` sheet, ignores common Myanmar honorifics, uses role context to flag duplicate-name records for review, and includes files in both `CV` and `CV_Received`.
-- Reads only employee ID, English/Myanmar name, status, designation, department, location, joined date, and exit date from the master workbook.
+- Adds a dedicated Employees tab with searchable manpower ID, English/Myanmar name, position, department, NRC, phone, status, location, and work email from the consolidated Employment Master.
 - Watches the CV folders, Employee Master, vacancy/QR master, JD/JR folder, and local driver directory every 20 seconds while the app is open; a changed source triggers a full dashboard refresh.
 - Adds a Candidate Applications tab for Tally form submissions only; it remains empty until a CSV exported from Tally is uploaded. Public CV/intake records from `data.csv` and `tracking CV.xlsx` are kept separate in Public CV Search.
 - Adds an Admin Contacts tab backed by `12_Admin_Facilities/business_contacts.json` in the local Dropbox data folder. It shows source files, public source links, addresses, contact details, and clearly separates documented purchases from research-only leads and hotel rate comparisons.
