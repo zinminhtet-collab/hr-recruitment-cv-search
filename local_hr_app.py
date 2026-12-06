@@ -29,6 +29,7 @@ from linkedin_group_invites import (
 )
 from linkedin_sourcing_agent import build_connection_note, build_linkedin_people_search_url
 from linkedin_post_approval import approve_request, create_request, latest_request, mark_posted
+from interview_pass import build_interview_pass_rows, load_interview_pass_list
 from sourcing_sources import load_sourcing_sources
 
 
@@ -488,6 +489,7 @@ JD_MASTER_FILES = [
     RECRUITMENT_ROOT / "Marathon_Current_Vacancies_JD_JR_By_Department.docx",
     RECRUITMENT_ROOT / "Marathon_All_Positions_JD_JR_Master.docx",
 ]
+INTERVIEW_PASS_FILE = RECRUITMENT_ROOT / "interview_pass_list.json"
 
 if not EMPLOYEE_FILE.is_file():
     st.error(f"Employee Master File not found: {EMPLOYEE_FILE}")
@@ -513,6 +515,7 @@ def watch_local_sources():
         JD_DIR,
         PUBLIC_RECRUITMENT_FILE,
         TRACKING_CV_FILE,
+        INTERVIEW_PASS_FILE,
     ]
     current_signature = source_signature(watched_sources)
     previous_signature = st.session_state.get("hr_source_signature")
@@ -543,6 +546,15 @@ except Exception as exc:
 candidates, unsupported_files, scan_errors = scan_cv_folders(
     [CV_ROOT, CV_RECEIVED_ROOT], employee_rows
 )
+try:
+    interview_pass_rows = build_interview_pass_rows(
+        load_interview_pass_list(INTERVIEW_PASS_FILE, ROOT),
+        candidates,
+    )
+    interview_pass_error = None
+except (OSError, ValueError) as exc:
+    interview_pass_rows = []
+    interview_pass_error = f"{type(exc).__name__}: {exc}"
 public_rows, public_data_errors = load_public_intake_data(
     PUBLIC_RECRUITMENT_FILE,
     TRACKING_CV_FILE,
@@ -590,6 +602,7 @@ metric_cols[3].metric("Applications", len(public_rows))
     overview_tab,
     vacancy_tab,
     position_tab,
+    interview_pass_tab,
     public_tab,
     hired_tab,
     jd_tab,
@@ -600,6 +613,7 @@ metric_cols[3].metric("Applications", len(public_rows))
         "Overview",
         "Vacancies",
         "CV Inbox",
+        "Interview Pass",
         "Applications",
         "Employee Match",
         "JD & Apply",
@@ -662,6 +676,47 @@ with position_tab:
                             st.write(match_table_row(row, employee))
                     else:
                         st.write("Master File record:", match_table_row(row, row["employee"]))
+
+with interview_pass_tab:
+    st.subheader("Interview Pass")
+    st.caption("ဤစာရင်းတွင် သတ်မှတ်ထားသော candidate များကိုသာ ပြထားပြီး CV များကို local Dropbox မှဖတ်ပါတယ်။")
+    if interview_pass_error:
+        st.error(f"Interview Pass စာရင်းကို ဖတ်မရပါ: {interview_pass_error}")
+    else:
+        st.metric("Interview Pass candidates", len(interview_pass_rows))
+        st.dataframe(pd.DataFrame([
+            {
+                "Candidate": row["name"],
+                "Status": row["status"],
+                "CV": row["cv_status"],
+                "Position": row["position"],
+                "Email": row["email"],
+                "Phone": row["phone"],
+            }
+            for row in interview_pass_rows
+        ]), hide_index=True)
+        for index, row in enumerate(interview_pass_rows):
+            with st.expander(f"{row['name']} — {row['cv_status']}"):
+                if row["cv_status"] == "CV pending":
+                    st.info("ဒီ candidate ရဲ့ CV ကို ထည့်ပြီးနောက် Interview Pass စာရင်း config မှာ ချိတ်ပါ။")
+                elif row["cv_status"] == "CV file not indexed":
+                    st.warning("CV ဖိုင်ရှိပေမယ့် dashboard scan ထဲမှာ မတွေ့ပါ။ ဖိုင်အမျိုးအစားကို စစ်ဆေးပါ။")
+                else:
+                    st.write("Position:", row["position"] or "Not detected")
+                    st.write("Email:", row["email"] or "Not extracted")
+                    st.write("Phone:", row["phone"] or "Not extracted")
+                    st.write("Education:", row["education"] or "Not extracted")
+                    st.write("Experience:", row["experience"] or "Not extracted")
+                    st.write("Skills:", row["skills"] or "Not extracted")
+                for file_index, path in enumerate(row["cv_files"]):
+                    if path.suffix.lower() in {".png", ".jpg", ".jpeg"}:
+                        st.image(path, caption=path.name, width=240)
+                    st.download_button(
+                        f"Download CV: {path.name}",
+                        data=path.read_bytes(),
+                        file_name=path.name,
+                        key=f"interview-pass-cv-{index}-{file_index}",
+                    )
 
 with public_tab:
     st.subheader("Candidate Applications")

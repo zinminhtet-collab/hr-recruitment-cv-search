@@ -35,7 +35,10 @@ You can set `MARATHON_MYANMAR_ROOT` in PowerShell before running the script to s
 - Watches the CV folders, Employee Master, vacancy/QR master, and JD/JR folder every 20 seconds while the app is open; a changed source triggers a full dashboard refresh.
 - Adds a public CV/intake tab with Position and Location filters from Recruitment/data.csv and tracking CV.xlsx. It shows links, source, date, review status, and contact status without scraping social platforms.
 - Adds a Sourcing sources tab driven by `sourcing_sources.json`, so HR can open job groups and pages (for example a LinkedIn group) and see how many CVs each position folder already holds.
+- Adds a private Interview Pass tab driven by `04_Recruitment/interview_pass_list.json`. It displays only the candidates selected in that local file, their parsed CV details, and CV downloads; candidates without a CV remain listed as pending.
 - Keeps CV and employee data on this computer. The app does not upload or persist parsed candidate records.
+
+The Interview Pass configuration is stored in the local Dropbox data folder, not in this Git repository. Use paths relative to `Marathon Myanmar` in its `cv_files` arrays. JPG/PNG CVs are previewed but not OCR-processed, so review their contents directly.
 
 ## Sourcing sources
 
