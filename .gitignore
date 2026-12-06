@@ -52,7 +52,10 @@ coverage.xml
 .pytest_cache/
 
 # Local git worktrees created inside the repo
-hr-re-feat-*/
+hr-re-*/
+
+# Local editor settings
+.vscode/
 
 cover/
 
