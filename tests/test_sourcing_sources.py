@@ -22,6 +22,8 @@ def test_loads_sources_and_fills_defaults(tmp_path):
             "url": "https://example.com/groups/1/",
             "platform": "",
             "note": "",
+            "reach_plan": "",
+            "post_approval_required": False,
             "positions": [],
         }
     ]

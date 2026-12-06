@@ -3,7 +3,8 @@
 import os
 import re
 import unicodedata
-from datetime import date, datetime
+import hashlib
+from datetime import date, datetime, timezone
 from io import BytesIO
 from pathlib import Path
 
@@ -13,6 +14,21 @@ from docx import Document
 from docx.oxml.ns import qn
 
 from cv_parser import parse_candidate
+from candidate_consent import confirm_candidate, get_confirmation
+from linkedin_daily_sourcing import (
+    approve_daily_item,
+    create_daily_queue,
+    load_queue,
+    log_manual_action,
+)
+from linkedin_group_invites import (
+    approve_member_invite,
+    create_daily_member_queue,
+    load_queue as load_member_invite_queue,
+    log_member_invite_action,
+)
+from linkedin_sourcing_agent import build_connection_note, build_linkedin_people_search_url
+from linkedin_post_approval import approve_request, create_request, latest_request, mark_posted
 from sourcing_sources import load_sourcing_sources
 
 
@@ -155,6 +171,7 @@ def load_public_intake_data(recruitment_csv, tracking_cv_file):
                     "review_status": str(source.get("HR Review Status", "")).strip(),
                     "contact_status": "",
                     "notes": str(source.get("HR Notes", "")).strip(),
+                    "record_id": str(source.get("Source Record ID", "")).strip(),
                 })
         except Exception as exc:
             errors.append((recruitment_csv.name, type(exc).__name__))
@@ -176,6 +193,7 @@ def load_public_intake_data(recruitment_csv, tracking_cv_file):
                     "review_status": str(source.get("Job-seeking confirmed?", "")).strip(),
                     "contact_status": str(source.get("Contacted?", "")).strip(),
                     "notes": str(source.get("Notes", "")).strip(),
+                    "record_id": "",
                 })
         except Exception as exc:
             errors.append((tracking_cv_file.name, type(exc).__name__))
@@ -424,11 +442,33 @@ def match_table_row(candidate, employee):
 
 
 st.set_page_config(page_title="Marathon Myanmar — HR Recruitment Dashboard", layout="wide")
-st.title("Marathon Myanmar — HR Recruitment Dashboard")
-st.caption(
-    "ဒီ dashboard က ဒီကွန်ပျူတာထဲက CV နဲ့ ဝန်ထမ်းဖိုင်တွေကိုသာ ဖတ်ပါတယ်။ "
-    "Master File မှာ အမည်ကိုက်ညီတာက ဝန်ထမ်းမှတ်တမ်းရှိကြောင်းပြပြီး၊ အလုပ်ရခဲ့တဲ့ CV အရင်းအမြစ်ဖြစ်ကြောင်း သီးခြားအတည်မပြုနိုင်ပါ။"
+st.markdown(
+    """
+    <style>
+    .block-container {max-width: 1180px; padding-top: 1.5rem;}
+    [data-testid="stHeader"] {background: rgba(255,255,255,0);}
+    [data-testid="stMetric"] {
+        background: #f7fafc;
+        border: 1px solid #e6edf3;
+        border-radius: 12px;
+        padding: 14px 16px;
+    }
+    [data-testid="stTabs"] [data-baseweb="tab-list"] {
+        gap: 6px;
+        border-bottom: 1px solid #e6edf3;
+    }
+    [data-testid="stTabs"] [data-baseweb="tab"] {
+        height: 44px;
+        padding: 0 12px;
+        font-weight: 700;
+    }
+    .stExpander {border: 1px solid #e6edf3; border-radius: 10px;}
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
+st.title("Marathon Myanmar — Recruitment")
+st.caption("CV submissions, vacancies, and posting approvals")
 
 if ROOT is None:
     st.error("Local data folder is not configured. Start the app with start_local_hr_app.ps1 and enter the Marathon Myanmar folder path.")
@@ -540,18 +580,33 @@ if declared_vacancy_total is not None and declared_vacancy_total != vacancy_tota
     )
 
 st.caption(f"Vacancy source: {VACANCY_MASTER_FILE.name} · prepared {vacancy_prepared_date or 'date not stated'}")
-metric_cols = st.columns(5)
-metric_cols[0].metric("လစ်လပ်နေရာ စုစုပေါင်း", vacancy_total)
-metric_cols[1].metric("ခေါ်ယူနေသည့် ရာထူး", len(vacancy_rows))
-metric_cols[2].metric("ရှိပြီးသား QR Code", sum(bool(row["qr_image"]) for row in qr_positions))
-metric_cols[3].metric("Master File အမည်ကိုက် CV", len(matched_hires))
-metric_cols[4].metric("ထပ်စစ်ရန်", len(ambiguous_hires) + len(unnamed_files))
+metric_cols = st.columns(4)
+metric_cols[0].metric("Open positions", vacancy_total)
+metric_cols[1].metric("Position types", len(vacancy_rows))
+metric_cols[2].metric("CV files", len(candidates))
+metric_cols[3].metric("Applications", len(public_rows))
 
-overview_tab, vacancy_tab, position_tab, hired_tab, qr_tab, jd_tab, scan_tab, sourcing_tab = st.tabs(
-    ["ခြုံငုံသုံးသပ်ချက်", "Current Vacancies", "CV ရာထူးအလိုက်", "အလုပ်ဝင်မှတ်တမ်းနှင့် CV", "QR Code / Apply", "ရာထူး JD/JR အားလုံး", "ဖိုင်စစ်ဆေးချက်", "Sourcing sources"]
+(
+    overview_tab,
+    vacancy_tab,
+    position_tab,
+    public_tab,
+    hired_tab,
+    qr_tab,
+    scan_tab,
+    sourcing_tab,
+) = st.tabs(
+    [
+        "Overview",
+        "Vacancies",
+        "CV Inbox",
+        "Applications",
+        "Employee Match",
+        "JD & Apply",
+        "File Check",
+        "LinkedIn",
+    ]
 )
-
-public_tab = st.tabs(["Public CV data"])[0]
 
 with overview_tab:
     st.subheader("လက်ရှိခေါ်ယူနေသောရာထူးများ")
@@ -565,7 +620,8 @@ with overview_tab:
     st.caption("အမည်ကိုက်တဲ့ CV တွေကို အောက်က ‘အလုပ်ဝင်မှတ်တမ်းနှင့် CV’ tab မှာကြည့်ပါ။ Master File မှာ status မဖြည့်ထားတဲ့ record များကို သီးခြားမှတ်သားထားပါတယ်။")
 
 with position_tab:
-    st.caption("PDF, DOCX, JPG, PNG များကို CV folder နှင့် Recruitment/CV_Received မှ ဖတ်ထားပါတယ်။ ပုံ CV များအတွက် အမည်ကို filename သို့မဟုတ် ကိုယ်တိုင်စစ်ထားသောအမည်မှ ဖတ်ပါတယ်။")
+    st.subheader("CV Inbox")
+    st.caption("Tally ထဲက CV နှင့် local folder ထဲက CV ဖိုင်များကို ရာထူးအလိုက်ကြည့်နိုင်ပါမယ်။")
     if not positions:
         st.info("CV ဖိုင်မတွေ့ပါ။")
     else:
@@ -608,8 +664,21 @@ with position_tab:
                         st.write("Master File record:", match_table_row(row, row["employee"]))
 
 with public_tab:
-    st.subheader("Public CV data / candidate intake")
-    st.caption("Public link, form submission, and consent/review records ကို position နဲ့ location အလိုက် filter လုပ်နိုင်ပါတယ်။ Auto-scraping မလုပ်ပါ။")
+    st.subheader("Candidate Applications")
+    st.info("Candidates apply at **https://tally.so/r/LDWAN1** or by email at **zinminhtet@marathonmyanmar.com**.")
+    tally_upload = st.file_uploader(
+        "Tally submissions CSV ထည့်ပါ",
+        type=["csv"],
+        key="tally-submissions-upload",
+        help="Tally > Submissions > Export CSV ကို upload လုပ်ပါ။ Candidate records သာ dashboard တွင်ပြမယ်။",
+    )
+    if tally_upload:
+        try:
+            tally_frame = pd.read_csv(tally_upload)
+            st.success(f"Tally submissions {len(tally_frame)} records")
+            st.dataframe(tally_frame, use_container_width=True, hide_index=True)
+        except Exception as exc:
+            st.error(f"Tally CSV ဖတ်မရပါ: {type(exc).__name__}")
     if public_data_errors:
         st.warning("Public data source အချို့ ဖတ်မရပါ: " + ", ".join(f"{name} ({error})" for name, error in public_data_errors))
     if public_rows:
@@ -632,6 +701,28 @@ with public_tab:
             if (selected_public_position == "All positions" or (row["position"] or "Position not provided") == selected_public_position)
             and (selected_public_location == "All locations" or (row["location"] or "Location not provided") == selected_public_location)
         ]
+        consent_path = (ROOT / ".candidate_consent.json") if ROOT else Path(__file__).resolve().parent / ".candidate_consent.json"
+        consent_options = [
+            row for row in filtered_public_rows
+            if row["record_id"]
+        ]
+        if consent_options:
+            selected_consent = st.selectbox(
+                "Consent confirmation record",
+                consent_options,
+                format_func=lambda row: f"{row['name'] or 'Name not provided'} — {row['position'] or 'Position not provided'} — {row['record_id']}",
+                key="public-consent-record",
+            )
+            existing_consent = get_confirmation(consent_path, selected_consent["record_id"])
+            if existing_consent:
+                st.success(
+                    f"Consent confirmed — {existing_consent['confirmed_by']} ({existing_consent['confirmed_at']})"
+                )
+            else:
+                confirmer = st.text_input("Confirmed by", value="Zin Min Htet", key="public-consent-confirmer")
+                if st.button("Confirm candidate consent", key="public-consent-confirm"):
+                    confirm_candidate(consent_path, selected_consent["record_id"], confirmer)
+                    st.rerun()
         st.metric("Matching public/intake records", len(filtered_public_rows))
         public_table = pd.DataFrame([
             {
@@ -647,6 +738,11 @@ with public_tab:
                 "HR review status": row["review_status"],
                 "Contact status": row["contact_status"],
                 "Notes": row["notes"],
+                "Consent": (
+                    get_confirmation(consent_path, row["record_id"])["status"]
+                    if row["record_id"] and get_confirmation(consent_path, row["record_id"])
+                    else "Not confirmed"
+                ),
             }
             for row in filtered_public_rows
         ])
@@ -749,7 +845,180 @@ with scan_tab:
         ]), alt="စာသားထုတ်ရာတွင် error ရှိသော CV ဖိုင်များ", hide_index=True)
 
 with sourcing_tab:
-    st.caption("Where CVs come from. Open a source while signed in, ask candidates to send their CV with consent, then save each file into a position folder under the CV folder.")
+    st.subheader("LinkedIn Group Post")
+    st.caption("Marathon Myanmar branding နှင့် apply email ပါသော exact post draft ကို approval ချပြီးမှ publish လုပ်ပါ။")
+    st.divider()
+    st.subheader("Daily Open to Work queue")
+    st.caption(
+        "Daily queue သည် LinkedIn ကို scrape လုပ်ခြင်း သို့မဟုတ် Connect/Invite ကိုအလိုအလျောက်ပို့ခြင်းမလုပ်ပါ။ "
+        "ကန့်သတ်ထားသော LinkedIn profile URL နှင့် HR approval အတည်ပြုပြီးမှ manual action log ရိုက်နိုင်ပါမယ်။"
+    )
+    daily_queue_path = (
+        ROOT / ".linkedin_daily_sourcing.json"
+        if ROOT
+        else Path(__file__).resolve().parent / ".linkedin_daily_sourcing.json"
+    )
+    daily_queue = load_queue(daily_queue_path)
+    if st.button("Create today's approved queue", key="linkedin-daily-create"):
+        daily_queue = create_daily_queue(
+            daily_queue_path,
+            [row["Position"] for row in vacancy_rows],
+        )
+        st.rerun()
+
+    current_date = datetime.now(timezone.utc).date().isoformat()
+    todays_items = [
+        item for item in daily_queue["items"]
+        if item["date"] == current_date
+    ]
+    if todays_items:
+        for item in todays_items:
+            with st.container(border=True):
+                st.markdown(f"**{item['position']}**")
+                st.link_button("Open LinkedIn search", item["search_url"], key=f"daily-search-{item['id']}")
+                st.caption(f"Status: {item['status']}")
+
+                profile_url = st.text_input(
+                    "LinkedIn profile URL",
+                    value=item["profile_url"],
+                    key=f"daily-profile-{item['id']}",
+                )
+                if st.button("Approve this candidate", key=f"daily-approve-{item['id']}"):
+                    try:
+                        approve_daily_item(
+                            daily_queue_path,
+                            item["id"],
+                            profile_url,
+                            "Zin Min Htet",
+                        )
+                        st.rerun()
+                    except (ValueError, KeyError) as exc:
+                        st.error(str(exc))
+
+                if item["status"] == "approved_for_manual_action":
+                    action = st.selectbox(
+                        "Manual action performed",
+                        ["connect_sent", "invite_sent", "message_sent", "skipped"],
+                        key=f"daily-action-{item['id']}",
+                    )
+                    if st.button("Log manual action", key=f"daily-log-{item['id']}"):
+                        try:
+                            log_manual_action(daily_queue_path, item["id"], action)
+                            st.rerun()
+                        except (ValueError, KeyError) as exc:
+                            st.error(str(exc))
+    else:
+        st.info("Create today's queue to prepare approved Open to Work search tasks.")
+
+    st.subheader("Open to Work candidates")
+    position_options = [row["Position"] for row in vacancy_rows]
+    sourcing_position = st.selectbox(
+        "Search position",
+        position_options,
+        key="linkedin-open-to-work-position",
+    )
+    search_query = f'"{sourcing_position}" AND "#OpenToWork"'
+    people_search_url = build_linkedin_people_search_url(search_query)
+    st.link_button(
+        "Open LinkedIn people search",
+        people_search_url,
+        key="linkedin-open-to-work-search",
+    )
+    st.caption(
+        "LinkedIn ကို signed-in browser ဖြင့် manually review ပါ။ "
+        "No profiles are scraped and no connection requests are sent automatically."
+    )
+    st.text_input(
+        "Search text",
+        value=search_query,
+        disabled=True,
+        key="linkedin-open-to-work-query",
+    )
+    st.text_area(
+        "Consent-aware connection note",
+        value=build_connection_note(sourcing_position),
+        height=130,
+        key="linkedin-open-to-work-note",
+    )
+
+    st.divider()
+    st.subheader("New LinkedIn group members")
+    st.caption(
+        "LinkedIn member list ကို group page မှ manual copy ပါ။ "
+        "Daily queue အများဆုံး 100 profile URL သာ add လုပ်မယ်။ "
+        "Group connection/invite မည်သည့် action ကိုမျှအလိုအလျောက်မပို့ပါ။"
+    )
+    member_urls_text = st.text_area(
+        "New member LinkedIn URLs — one URL per line",
+        height=180,
+        key="linkedin-new-member-urls",
+    )
+    st.text_area(
+        "Welcome note",
+        value=(
+            "Welcome to the Marathon Myanmar Recruitment Group. "
+            "Please follow the group vacancies and apply using "
+            "zinminhtet@marathonmyanmar.com or https://tally.so/r/LDWAN1."
+        ),
+        height=100,
+        key="linkedin-member-welcome-note",
+    )
+    member_queue_path = (
+        ROOT / ".linkedin_group_invites.json"
+        if ROOT
+        else Path(__file__).resolve().parent / ".linkedin_group_invites.json"
+    )
+    if st.button("Create daily member invite queue", key="linkedin-member-create"):
+        member_urls = [
+            line.strip()
+            for line in member_urls_text.splitlines()
+            if line.strip()
+        ]
+        try:
+            create_daily_member_queue(member_queue_path, member_urls)
+            st.success("Daily member invite queue created; maximum 100 members.")
+            st.rerun()
+        except ValueError as exc:
+            st.error(str(exc))
+
+    member_queue = load_member_invite_queue(member_queue_path)
+    current_date = datetime.now(timezone.utc).date().isoformat()
+    todays_members = [
+        member for member in member_queue["members"]
+        if member["date"] == current_date
+    ]
+    if todays_members:
+        st.caption(f"Today's member queue: {len(todays_members)}")
+        for member in todays_members:
+            with st.container(border=True):
+                st.link_button(
+                    "Open LinkedIn member",
+                    member["profile_url"],
+                    key=f"member-profile-{member['id']}",
+                )
+                st.caption(f"Status: {member['status']}")
+                if st.button("Approve welcome/invite", key=f"member-approve-{member['id']}"):
+                    approve_member_invite(
+                        member_queue_path,
+                        member["id"],
+                        "Zin Min Htet",
+                    )
+                    st.rerun()
+                if member["status"] == "approved":
+                    member_action = st.selectbox(
+                        "Action performed manually",
+                        ["invite_sent", "welcome_sent", "skipped", "failed"],
+                        key=f"member-action-{member['id']}",
+                    )
+                    if st.button("Log member action", key=f"member-log-{member['id']}"):
+                        log_member_invite_action(
+                            member_queue_path,
+                            member["id"],
+                            member_action,
+                        )
+                        st.rerun()
+    else:
+        st.info("No member invite queue for today.")
     if sourcing_error:
         st.error(f"sourcing_sources.json could not be read: {sourcing_error}")
     if not sourcing_sources:
@@ -763,6 +1032,45 @@ with sourcing_tab:
             action_col.link_button("Open source", source["url"], key=f"sourcing-open-{index}")
             if source["note"]:
                 st.write(source["note"])
+            if source["reach_plan"]:
+                st.caption(f"Reach plan: {source['reach_plan']}")
+            if source["post_approval_required"]:
+                st.warning("Group posting automation is approval-first. No post can be prepared for publishing until you approve the exact draft.")
+                default_draft = ""
+                if ROOT:
+                    draft_file = ROOT / "LinkedIn_Post_Draft.txt"
+                    if draft_file.is_file():
+                        default_draft = draft_file.read_text(encoding="utf-8")
+                draft_key = f"linkedin-draft-{index}"
+                draft = st.text_area(
+                    "Post draft",
+                    value=st.session_state.get(draft_key, default_draft),
+                    height=260,
+                    key=draft_key,
+                )
+                queue_path = (ROOT / ".linkedin_post_approval.json") if ROOT else Path(__file__).resolve().parent / ".linkedin_post_approval.json"
+                request = latest_request(queue_path, source["url"])
+                draft_hash = hashlib.sha256(draft.encode("utf-8")).hexdigest()
+                if request and request.get("draft_hash") != draft_hash:
+                    request = None
+                if request and request["status"] == "awaiting_approval":
+                    st.info("Draft is waiting for your approval.")
+                    if st.checkbox("I approve this exact post for LinkedIn", key=f"linkedin-approved-{index}-{request['id']}"):
+                        if st.button("Approve post", key=f"linkedin-approve-button-{index}-{request['id']}"):
+                            approve_request(queue_path, request["id"], "Zin Min Htet")
+                            st.rerun()
+                elif request and request["status"] == "approved":
+                    st.success(f"Approved by {request['approved_by']} at {request['approved_at']}")
+                    action_col.link_button("Open approved group", source["url"], key=f"sourcing-approved-open-{index}")
+                    if st.button("Mark as posted", key=f"linkedin-posted-{index}-{request['id']}"):
+                        mark_posted(queue_path, request["id"])
+                        st.rerun()
+                elif request and request["status"] == "posted":
+                    st.success(f"Recorded as posted at {request['posted_at']}")
+                if not request or request["status"] not in {"awaiting_approval", "approved"}:
+                    if st.button("Request approval", key=f"linkedin-request-{index}"):
+                        create_request(queue_path, source["url"], draft)
+                        st.rerun()
             if source["positions"]:
                 position_rows = []
                 for position in source["positions"]:

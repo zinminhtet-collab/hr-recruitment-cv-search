@@ -162,6 +162,10 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+.linkedin_post_approval.json
+.candidate_consent.json
+.linkedin_daily_sourcing.json
+.linkedin_group_invites.json
 
 # Conda environments
 conda-meta/

@@ -44,6 +44,8 @@ def load_sourcing_sources(path=DEFAULT_SOURCES_FILE):
                 "url": str(item["url"]).strip(),
                 "platform": str(item.get("platform", "")).strip(),
                 "note": str(item.get("note", "")).strip(),
+                "reach_plan": str(item.get("reach_plan", "")).strip(),
+                "post_approval_required": bool(item.get("post_approval_required", False)),
                 "positions": [
                     str(position).strip()
                     for position in item.get("positions", [])

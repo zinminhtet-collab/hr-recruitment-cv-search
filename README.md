@@ -43,4 +43,10 @@ You can set `MARATHON_MYANMAR_ROOT` in PowerShell before running the script to s
 
 The LinkedIn group `https://www.linkedin.com/groups/40992319/` is pre-configured. It is a members-only group, so the dashboard only opens it in your signed-in browser; it does not read, scrape, or store anything from LinkedIn. Ask interested members to send their CV with consent, then save each file into `CV/<position folder>/` so the dashboard picks it up. Do not copy profile details into the tracker.
 
+Before a group post is opened or published, the `Sourcing sources` tab requires an explicit approval of the exact draft. The local approval queue is stored in `.linkedin_post_approval.json` and is ignored by Git. The dashboard never posts automatically and never bypasses the approval state.
+
+Candidate consent is confirmed only in the `Public CV data` tab with the exact candidate record and the HR confirmer name. Unconfirmed records remain `Not confirmed`; only records marked `Consent confirmed` should be treated as consent-based candidate intake. The local audit trail is stored in `.candidate_consent.json`.
+
+The `LinkedIn` tab also creates a once-per-day queue for each open position. It opens LinkedIn people searches but does not scrape profiles or send Connect/Invite requests automatically. HR must enter the exact LinkedIn profile URL, approve the candidate, perform the action manually, and log it locally in `.linkedin_daily_sourcing.json`.
+
 ZIP and other unsupported files are listed in the dashboard. Vacancy counts use the latest consolidated JD/JR master available in the Dropbox folder (prepared 4 December 2026); they are only as current as that source file. A name match shows an employee record, but does not prove that the matched CV caused the hire. HR should verify matched and duplicate-name rows before treating them as confirmed hiring outcomes.
