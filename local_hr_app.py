@@ -16,7 +16,7 @@ from docx import Document
 from docx.oxml.ns import qn
 
 from cv_parser import parse_candidate
-from business_contacts import load_business_contacts
+from business_contacts import load_business_contacts, save_business_contacts
 from car_driver_directory import load_car_drivers, save_car_drivers
 from candidate_consent import confirm_candidate, get_confirmation
 from linkedin_daily_sourcing import (
@@ -56,6 +56,16 @@ EMPLOYEE_COLUMNS = [
     "Branch / Location",
     "Joined Date",
     "Exit Date",
+    "Personal Phone",
+    "CSV phone",
+    "NRC No.",
+    "Manpower Department",
+    "Manpower Designation",
+    "CSV department",
+    "CSV position",
+    "New Joiner Position",
+    "New Joiner Department",
+    "Work Email",
 ]
 FLOOR_PLAN_REFERENCE_SIZE = (3371, 2384)
 FLOOR_PLAN_ROOM_CENTERS = {
@@ -211,7 +221,7 @@ def _is_blank(value):
 
 
 def load_employee_roster(path):
-    # Read only the minimum fields needed from the consolidated master roster.
+    # Read the consolidated Employment Master and retain the fields used in the dashboard.
     frame = pd.read_excel(
         path,
         sheet_name="Employment Master",
@@ -219,21 +229,46 @@ def load_employee_roster(path):
         usecols=EMPLOYEE_COLUMNS,
         engine="openpyxl",
     )
-    return [
-        {
-            "employee_id": "" if _is_blank(row["Employee ID"]) else str(row["Employee ID"]).strip(),
-            "name": "" if _is_blank(row["Employee Name"]) else str(row["Employee Name"]).strip(),
-            "myanmar_name": "" if _is_blank(row["Myanmar Name"]) else str(row["Myanmar Name"]).strip(),
-            "status": "" if _is_blank(row["Status"]) else str(row["Status"]).strip(),
-            "designation": "" if _is_blank(row["Designation"]) else str(row["Designation"]).strip(),
-            "department": "" if _is_blank(row["Department"]) else str(row["Department"]).strip(),
-            "location": "" if _is_blank(row["Branch / Location"]) else str(row["Branch / Location"]).strip(),
-            "joined_date": row["Joined Date"],
-            "exit_date": row["Exit Date"],
-        }
-        for _, row in frame.iterrows()
-        if not _is_blank(row["Employee Name"]) or not _is_blank(row["Myanmar Name"])
-    ]
+
+    def value(row, *names):
+        for name in names:
+            if name in frame.columns and not _is_blank(row[name]):
+                return str(row[name]).strip()
+        return ""
+
+    employees = []
+    for _, row in frame.iterrows():
+        name = value(row, "Employee Name")
+        myanmar_name = value(row, "Myanmar Name")
+        if not name and not myanmar_name:
+            continue
+        employees.append({
+            "employee_id": value(row, "Employee ID"),
+            "name": name,
+            "myanmar_name": myanmar_name,
+            "status": value(row, "Status"),
+            "designation": value(
+                row,
+                "Designation",
+                "Manpower Designation",
+                "New Joiner Position",
+                "CSV position",
+            ),
+            "department": value(
+                row,
+                "Department",
+                "Manpower Department",
+                "New Joiner Department",
+                "CSV department",
+            ),
+            "location": value(row, "Branch / Location"),
+            "joined_date": row["Joined Date"] if "Joined Date" in frame.columns else None,
+            "exit_date": row["Exit Date"] if "Exit Date" in frame.columns else None,
+            "nrc": value(row, "NRC No."),
+            "phone": value(row, "Personal Phone", "CSV phone"),
+            "work_email": value(row, "Work Email"),
+        })
+    return employees
 
 
 def load_public_intake_data(recruitment_csv, tracking_cv_file):
@@ -525,9 +560,11 @@ def match_table_row(candidate, employee):
         "Master File အမည်": employee["name"],
         "အမည်စစ်ဆေးမှု": display_match_label(candidate),
         "Employee ID": employee["employee_id"],
+        "NRC": employee.get("nrc", ""),
         "အခြေအနေ": employee_status_label(employee),
         "ရာထူး": employee["designation"],
         "ဌာန": employee["department"],
+        "Phone": employee.get("phone", ""),
         "အလုပ်ဝင်ရက်": display_date(employee["joined_date"]),
         "CV ဖိုင်": candidate["cv_path"].name,
     }
@@ -701,6 +738,7 @@ metric_cols[3].metric("Public CV records", len(public_rows))
 (
     overview_tab,
     vacancy_tab,
+    employees_tab,
     position_tab,
     interview_pass_tab,
     applications_tab,
@@ -716,6 +754,7 @@ metric_cols[3].metric("Public CV records", len(public_rows))
     [
         "Overview",
         "Vacancies",
+        "Employees",
         "CV Inbox",
         "Interview Pass",
         "Candidate Applications",
@@ -740,6 +779,50 @@ with overview_tab:
     st.caption("Vacancy အရေအတွက်ကို 4 December 2026 ပြင်ဆင်ထားသော All Position master မှ ဖတ်ထားပါတယ်။")
     st.subheader("CV နဲ့ Employee Master တိုက်စစ်ချက်")
     st.caption("အမည်ကိုက်တဲ့ CV တွေကို အောက်က ‘အလုပ်ဝင်မှတ်တမ်းနှင့် CV’ tab မှာကြည့်ပါ။ Master File မှာ status မဖြည့်ထားတဲ့ record များကို သီးခြားမှတ်သားထားပါတယ်။")
+
+with employees_tab:
+    st.subheader("Employee / Manpower Directory")
+    st.caption("Employment Master မှ manpower ID, name, position, department, NRC နဲ့ phone ကိုပြထားပါတယ်။")
+    st.metric("Employee master records", len(employee_rows))
+    employee_search = st.text_input(
+        "Employee Name / ID / Position / Department ရှာရန်",
+        key="employee-directory-search",
+    )
+    filtered_employees = [
+        employee
+        for employee in employee_rows
+        if not employee_search.strip()
+        or employee_search.strip().casefold()
+        in " ".join([
+            employee["employee_id"],
+            employee["name"],
+            employee["myanmar_name"],
+            employee["designation"],
+            employee["department"],
+            employee["nrc"],
+            employee["phone"],
+        ]).casefold()
+    ]
+    st.dataframe(
+        pd.DataFrame([
+            {
+                "Employee ID": employee["employee_id"] or "Not assigned",
+                "Employee Name": employee["name"] or "Not listed",
+                "Myanmar Name": employee["myanmar_name"] or "Not listed",
+                "Position": employee["designation"] or "Not listed",
+                "Department": employee["department"] or "Not listed",
+                "NRC": employee["nrc"] or "Not entered",
+                "Phone": employee["phone"] or "Not entered",
+                "Status": employee["status"] or "Not listed",
+                "Location": employee["location"] or "Not listed",
+                "Work Email": employee["work_email"] or "Not entered",
+            }
+            for employee in filtered_employees
+        ]),
+        alt="Employment Master employee manpower directory",
+        hide_index=True,
+        width="stretch",
+    )
 
 with position_tab:
     st.subheader("CV Inbox")
@@ -937,6 +1020,80 @@ with admin_contacts_tab:
     st.caption(
         "Supplier၊ office service နှင့် accommodation contacts များကို source နဲ့ relationship status အလိုက် ခွဲပြထားပါတယ်။"
     )
+    with st.expander("Manual အချက်အလက် ထည့်ရန်", expanded=False):
+        with st.form("manual-business-contact-form", clear_on_submit=True):
+            manual_columns = st.columns(2)
+            manual_company = manual_columns[0].text_input(
+                "Company / Organization *",
+                key="manual-business-company",
+            )
+            manual_category = manual_columns[1].text_input(
+                "Service / Category *",
+                key="manual-business-category",
+            )
+            manual_relationship = manual_columns[0].text_input(
+                "Relationship *",
+                value="Manual entry",
+                key="manual-business-relationship",
+            )
+            manual_source = manual_columns[1].text_input(
+                "Source document *",
+                value="Manual entry",
+                key="manual-business-source",
+            )
+            manual_name = manual_columns[0].text_input(
+                "Contact name",
+                key="manual-business-name",
+            )
+            manual_role = manual_columns[1].text_input(
+                "Role",
+                key="manual-business-role",
+            )
+            manual_phone = manual_columns[0].text_input(
+                "Phone",
+                key="manual-business-phone",
+            )
+            manual_email = manual_columns[1].text_input(
+                "Email",
+                key="manual-business-email",
+            )
+            manual_address = st.text_area(
+                "Address",
+                key="manual-business-address",
+            )
+            manual_url = st.text_input(
+                "Public source URL",
+                key="manual-business-url",
+            )
+            manual_notes = st.text_area(
+                "Notes",
+                key="manual-business-notes",
+            )
+            if st.form_submit_button("Save contact", key="manual-business-contact-save"):
+                if not manual_company.strip() or not manual_category.strip():
+                    st.error("Company နှင့် Service/Category ဖြည့်ပါ။")
+                else:
+                    contact = {
+                        "company": manual_company,
+                        "category": manual_category,
+                        "relationship": manual_relationship,
+                        "source_document": manual_source,
+                        "contact_name": manual_name,
+                        "role": manual_role,
+                        "phone": manual_phone,
+                        "email": manual_email,
+                        "address": manual_address,
+                        "source_url": manual_url,
+                        "notes": manual_notes,
+                    }
+                    try:
+                        saved_contacts = business_contacts + [contact]
+                        save_business_contacts(BUSINESS_CONTACTS_FILE, saved_contacts)
+                    except (OSError, ValueError) as exc:
+                        st.error(f"Contact ကို သိမ်းမရပါ: {exc}")
+                    else:
+                        st.success(f"{manual_company.strip()} ကို သိမ်းပြီးပါပြီ။")
+                        st.rerun()
     if business_contacts_error:
         st.error(f"Business contacts စာရင်းကို ဖတ်မရပါ: {business_contacts_error}")
     elif business_contacts:
@@ -1326,14 +1483,6 @@ with electrical_plans_tab:
 
 with floor_plan_dashboard_tab:
     st.subheader("Mya Kan Thar Master Floor Plan")
-    st.caption(
-        "Meeting Room label ကို Reception ရဲ့အပေါ်တည့်တည့်ရှိ အခန်းသို့ရွှေ့ထားပါတယ်။ "
-        "ခန့်မှန်းဧရိယာ ~14 sqm ကိုပါ အခန်းအသစ်နေရာသို့ ရွှေ့ထားပြီး မူရင်း PDF ကို သီးခြားသိမ်းထားပါတယ်။"
-    )
-    st.warning(
-        "ဤ corrected preview သည် label ပြင်ဆင်ထားသော raster copy ဖြစ်ပြီး engineering-approved CAD revision မဟုတ်ပါ။ "
-        "ဆောက်လုပ်ရေး သို့မဟုတ် လျှပ်စစ်လုပ်ငန်းမလုပ်မီ မူရင်း DWG ဖြင့် အတည်ပြုပါ။"
-    )
     if all(path.is_file() for path in (
         MASTER_FLOOR_PLAN_PDF,
         CORRECTED_FLOOR_PLAN_PDF,
