@@ -11,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 import pypdfium2 as pdfium
 import streamlit as st
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 from docx import Document
 from docx.oxml.ns import qn
 
@@ -75,7 +75,7 @@ FLOOR_PLAN_ROOM_CENTERS = {
     "M-Kitchen": (805, 1051),
     "Office Car Location": (1145, 1140),
     "Finance Room": (402, 1385),
-    "Server Room & Ko Myo Location": (1035, 1348),
+    "Main Server & Ko Myo Room": (1035, 1348),
     "Kitchen": (857, 1380),
     "Products Loading & Unloading Location": (1155, 1405),
     "Admin Warehouse": (844, 1515),
@@ -94,6 +94,19 @@ FLOOR_PLAN_ROOM_CENTERS = {
     "Finance": (2465, 1878),
     "M-Teach": (2100, 1998),
 }
+FLOOR_PLAN_ACCESS_POINTS = (
+    ("AP-01", "Reception"),
+    ("AP-02", "Board Room"),
+    ("AP-03", "Finance Room"),
+    ("AP-04", "M-Kitchen"),
+    ("AP-05", "Government Room"),
+    ("AP-06", "HR & Admin Room"),
+    ("AP-07", "M-Trading"),
+    ("AP-08", "BODs Room"),
+    ("AP-09", "CEO Room"),
+    ("AP-10", "BD Room"),
+    ("AP-11", "Finance"),
+)
 
 
 def source_signature(sources):
@@ -164,6 +177,16 @@ def display_pdf_preview(pdf_data, document_label, max_pages=20, max_dimension=16
 def crop_floor_plan_room(image_path, room_name, crop_size=(520, 420)):
     reference_x, reference_y = FLOOR_PLAN_ROOM_CENTERS[room_name]
     reference_width, reference_height = FLOOR_PLAN_REFERENCE_SIZE
+    if isinstance(image_path, Image.Image):
+        plan = image_path
+        center_x = round(reference_x * plan.width / reference_width)
+        center_y = round(reference_y * plan.height / reference_height)
+        crop_width = min(crop_size[0], plan.width)
+        crop_height = min(crop_size[1], plan.height)
+        left = max(0, min(plan.width - crop_width, center_x - crop_width // 2))
+        top = max(0, min(plan.height - crop_height, center_y - crop_height // 2))
+        return plan.crop((left, top, left + crop_width, top + crop_height))
+
     with Image.open(image_path) as plan:
         center_x = round(reference_x * plan.width / reference_width)
         center_y = round(reference_y * plan.height / reference_height)
@@ -172,6 +195,57 @@ def crop_floor_plan_room(image_path, room_name, crop_size=(520, 420)):
         left = max(0, min(plan.width - crop_width, center_x - crop_width // 2))
         top = max(0, min(plan.height - crop_height, center_y - crop_height // 2))
         return plan.crop((left, top, left + crop_width, top + crop_height))
+
+
+def annotate_floor_plan_access_points(image_path):
+    """Return a copy of the floor plan with the 11 AP locations labelled."""
+    reference_width, reference_height = FLOOR_PLAN_REFERENCE_SIZE
+    with Image.open(image_path) as plan:
+        annotated = plan.convert("RGB")
+        draw = ImageDraw.Draw(annotated)
+        scale = min(annotated.width / reference_width, annotated.height / reference_height)
+        radius = max(12, round(24 * scale))
+        label_size = max(14, round(28 * scale))
+        try:
+            font = ImageFont.truetype("arial.ttf", label_size)
+        except OSError:
+            font = ImageFont.load_default()
+
+        for ap_name, room_name in FLOOR_PLAN_ACCESS_POINTS:
+            reference_x, reference_y = FLOOR_PLAN_ROOM_CENTERS[room_name]
+            center_x = round(reference_x * annotated.width / reference_width)
+            center_y = round(reference_y * annotated.height / reference_height)
+            draw.ellipse(
+                (
+                    center_x - radius,
+                    center_y - radius,
+                    center_x + radius,
+                    center_y + radius,
+                ),
+                fill="#d92d20",
+                outline="#ffffff",
+                width=max(2, round(4 * scale)),
+            )
+            bbox = draw.textbbox((0, 0), ap_name, font=font)
+            text_width = bbox[2] - bbox[0]
+            text_height = bbox[3] - bbox[1]
+            label_left = center_x - text_width // 2
+            label_top = center_y - radius - text_height - max(8, round(10 * scale))
+            padding = max(4, round(7 * scale))
+            draw.rounded_rectangle(
+                (
+                    label_left - padding,
+                    label_top - padding,
+                    label_left + text_width + padding,
+                    label_top + text_height + padding,
+                ),
+                radius=max(3, round(5 * scale)),
+                fill="#fff7ed",
+                outline="#d92d20",
+                width=max(1, round(2 * scale)),
+            )
+            draw.text((label_left, label_top), ap_name, fill="#991b1b", font=font)
+        return annotated
 
 
 def normalize_name(value):
@@ -1488,6 +1562,7 @@ with floor_plan_dashboard_tab:
         CORRECTED_FLOOR_PLAN_PDF,
         CORRECTED_FLOOR_PLAN_PNG,
     )):
+        annotated_floor_plan = annotate_floor_plan_access_points(CORRECTED_FLOOR_PLAN_PNG)
         selected_room = st.selectbox(
             "အခန်းရွေးပြီး zoom ကြည့်ရန်",
             ["Full floor plan", *FLOOR_PLAN_ROOM_CENTERS],
@@ -1495,16 +1570,30 @@ with floor_plan_dashboard_tab:
         )
         if selected_room != "Full floor plan":
             st.image(
-                crop_floor_plan_room(CORRECTED_FLOOR_PLAN_PNG, selected_room),
+                crop_floor_plan_room(annotated_floor_plan, selected_room),
                 caption=f"{selected_room} — zoomed view",
                 width="stretch",
             )
         st.image(
-            CORRECTED_FLOOR_PLAN_PNG,
-            caption="Meeting Room ကို Reception အပေါ်တည့်တည့်ရှိ အခန်းတွင်ပြထားသော corrected floor plan",
+            annotated_floor_plan,
+            caption="Corrected floor plan · AP-01 မှ AP-11 အထိ room များပေါ်တွင် တပ်ဆင်မည့် access point နေရာများ",
             width="stretch",
         )
-        download_columns = st.columns(3)
+        st.caption("AP.jpg မှတ်တမ်းအတိုင်း room ၁၁ ခုကို AP marker များဖြင့် ပြထားပါသည်။")
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {"Access point": ap_name, "Room": room_name}
+                    for ap_name, room_name in FLOOR_PLAN_ACCESS_POINTS
+                ]
+            ),
+            hide_index=True,
+            width="stretch",
+        )
+        annotated_png = BytesIO()
+        annotated_floor_plan.save(annotated_png, format="PNG")
+        annotated_png.seek(0)
+        download_columns = st.columns(4)
         download_columns[0].download_button(
             "Download corrected PDF",
             data=CORRECTED_FLOOR_PLAN_PDF.read_bytes(),
@@ -1520,6 +1609,13 @@ with floor_plan_dashboard_tab:
             key="corrected-floor-plan-png-download",
         )
         download_columns[2].download_button(
+            "Download AP-marked PNG",
+            data=annotated_png,
+            file_name="Mya_Kan_Thar_Floor_Plan_AP_Marked.png",
+            mime="image/png",
+            key="ap-marked-floor-plan-png-download",
+        )
+        download_columns[3].download_button(
             "Download original PDF",
             data=MASTER_FLOOR_PLAN_PDF.read_bytes(),
             file_name=MASTER_FLOOR_PLAN_PDF.name,

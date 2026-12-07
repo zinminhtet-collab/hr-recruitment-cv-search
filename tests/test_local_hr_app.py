@@ -346,6 +346,12 @@ def test_floor_plan_dashboard_shows_corrected_plan_and_original_download(tmp_pat
     assert floor_plan_tab.get("image")
     assert not floor_plan_tab.warning
     assert not any("Meeting Room label ကို Reception" in item.value for item in floor_plan_tab.caption)
+    ap_download = next(
+        button
+        for button in app.get("download_button")
+        if button.key == "ap-marked-floor-plan-png-download"
+    )
+    assert ap_download.label == "Download AP-marked PNG"
     assert any(
         button.key == "original-floor-plan-pdf-download"
         for button in app.get("download_button")
