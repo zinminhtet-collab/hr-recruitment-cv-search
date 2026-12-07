@@ -4,7 +4,12 @@ from pathlib import Path
 
 from candidate_database import save_candidate
 from cv_parser import parse_candidate
-from local_cv_ai import DEFAULT_MODEL, LocalCVExtractionError, enrich_candidate
+from local_cv_ai import (
+    DEFAULT_MODEL,
+    MAX_CV_TEXT_LENGTH,
+    LocalCVExtractionError,
+    enrich_candidate,
+)
 
 
 SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".rtf"}
@@ -30,6 +35,7 @@ def import_local_cvs(folder, *, use_ai=False, model=DEFAULT_MODEL, dry_run=False
         "duplicates": 0,
         "empty_text": 0,
         "ai_processed": 0,
+        "ai_skipped": 0,
         "previewed": 0,
     }
 
@@ -42,12 +48,19 @@ def import_local_cvs(folder, *, use_ai=False, model=DEFAULT_MODEL, dry_run=False
             continue
 
         if use_ai:
-            candidate = enrich_candidate(candidate, model=model)
-            candidate["review_note"] = (
-                "AI-assisted extraction; verify every field against the original CV before "
-                "making any hiring decision."
-            )
-            summary["ai_processed"] += 1
+            if len(candidate["raw_text"]) > MAX_CV_TEXT_LENGTH:
+                candidate["review_note"] = (
+                    "AI extraction skipped because the CV text exceeds the local model input "
+                    "limit; verify every field against the original CV."
+                )
+                summary["ai_skipped"] += 1
+            else:
+                candidate = enrich_candidate(candidate, model=model)
+                candidate["review_note"] = (
+                    "AI-assisted extraction; verify every field against the original CV before "
+                    "making any hiring decision."
+                )
+                summary["ai_processed"] += 1
 
         candidate.update({
             "status": "REVIEW_REQUIRED" if use_ai else "NEW",

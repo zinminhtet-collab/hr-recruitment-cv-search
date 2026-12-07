@@ -6,7 +6,12 @@ $requirements = Join-Path $PSScriptRoot "requirements.txt"
 $app = Join-Path $PSScriptRoot "local_hr_app.py"
 
 if (-not $env:MARATHON_MYANMAR_ROOT) {
-    $env:MARATHON_MYANMAR_ROOT = Read-Host "Enter the path to the Marathon Myanmar folder"
+    $defaultRoot = Join-Path $env:USERPROFILE "Marathonmyanmar Dropbox\Zin Min Htet\Marathon Myanmar"
+    if (Test-Path -LiteralPath (Join-Path $defaultRoot "CV")) {
+        $env:MARATHON_MYANMAR_ROOT = $defaultRoot
+    } else {
+        $env:MARATHON_MYANMAR_ROOT = Read-Host "Enter the path to the Marathon Myanmar folder"
+    }
 }
 if (-not (Test-Path -LiteralPath (Join-Path $env:MARATHON_MYANMAR_ROOT "CV"))) {
     throw "The selected folder does not contain a CV folder."

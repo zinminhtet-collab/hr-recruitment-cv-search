@@ -1,11 +1,13 @@
-streamlit[auth]>=1.42.0
+pypdfium2>=4.30.0
+streamlit[auth]>=1.49.0
 python-dotenv
 google-api-python-client
 google-auth-oauthlib
 gspread
 pdfplumber
 python-docx
-striprtf>=0.0.35
+striprtf
 pandas
+pillow
 openpyxl
 pytest
