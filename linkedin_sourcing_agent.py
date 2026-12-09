@@ -1,14 +1,18 @@
 """Build LinkedIn Recruiter Boolean queries without collecting profile data."""
 
+from urllib.parse import urlencode
+
 
 def _terms(value):
     if not value:
         return []
     result = []
-    for item in value.replace("\n", ",").split(","):
-        term = " ".join(item.replace('"', "").replace("(", " ").replace(")", " ").split())
-        if term and term.casefold() not in {existing.casefold() for existing in result}:
-            result.append(term)
+    values = value if isinstance(value, (list, tuple, set)) else [value]
+    for raw_item in values:
+        for item in str(raw_item).replace("\n", ",").split(","):
+            term = " ".join(item.replace('"', "").replace("(", " ").replace(")", " ").split())
+            if term and term.casefold() not in {existing.casefold() for existing in result}:
+                result.append(term)
     return result
 
 
@@ -44,3 +48,26 @@ def build_linkedin_query(
         query += " NOT (" + " OR ".join(map(_quote, excluded)) + ")"
 
     return {"query": query, "preferred_skills": preferred}
+
+
+def build_linkedin_people_search_url(query):
+    """Return a LinkedIn people-search URL for manual signed-in review."""
+    query = str(query).strip()
+    if not query:
+        raise ValueError("LinkedIn search query cannot be empty.")
+    return (
+        "https://www.linkedin.com/search/results/people/?"
+        + urlencode({"keywords": query})
+    )
+
+
+def build_connection_note(position):
+    position = str(position).strip()
+    if not position:
+        raise ValueError("Position is required.")
+    return (
+        f"Hello, Marathon Myanmar is hiring for {position}. "
+        "If you are interested and consent to being contacted, please send your CV to "
+        "zinminhtet@marathonmyanmar.com or submit it at "
+        "https://tally.so/r/LDWAN1. Thank you."
+    )
